@@ -369,7 +369,9 @@ func (s *Server) takGovRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
-		s.Store.UpdateTakGov(func(t *store.TakGovLink) { *t = store.TakGovLink{Product: t.Product, Version: t.Version} })
+		s.Store.UpdateTakGov(func(t *store.TakGovLink) {
+			*t = store.TakGovLink{Product: t.Product, Version: t.Version, UpdateProduct: t.UpdateProduct, UpdateVersion: t.UpdateVersion}
+		})
 		s.takgov.mu.Lock()
 		s.takgov.access, s.takgov.pending = "", nil
 		s.takgov.mu.Unlock()

@@ -2159,6 +2159,10 @@ type TakGovLink struct {
 	LinkedBy     string    `json:"linked_by,omitempty"`
 	Product      string    `json:"product,omitempty"`         // last browsed, e.g. ATAK-CIV
 	Version      string    `json:"product_version,omitempty"` // e.g. 5.6.0
+	// The Dashboard's plugin update check: the ATAK version devices run,
+	// or empty to check each plugin against the version it was built for.
+	UpdateProduct string `json:"update_product,omitempty"`
+	UpdateVersion string `json:"update_version,omitempty"`
 }
 
 func (s *Store) TakGov() TakGovLink {

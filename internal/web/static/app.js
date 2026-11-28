@@ -240,6 +240,7 @@ function selectTab(name) {
   guard(loaders[name])();
   if (name === 'dashboard') {
     loadSelfUpdate().catch(() => {});
+    loadPluginUpdates().catch(() => {});
     pollTimer = setInterval(guard(loadDashboard), 3000);
   } else if (name === 'health') {
     pollTimer = setInterval(() => loadHealth().catch(() => {}), 10000);
@@ -807,6 +808,109 @@ $('#retention-run').addEventListener('click', guard(async () => {
   loadRetention();
 }));
 
+// ---------- plugin updates from tak.gov ----------
+
+let pluginUpd = null;
+
+async function loadPluginUpdates() {
+  pluginUpd = await api('GET', 'api/takgov/updates');
+  renderPluginUpdates();
+  if (pluginUpd.linked && !pluginUpd.checked && !pluginUpd.checking) { // first visit since the server started
+    pluginUpd = await api('POST', 'api/takgov/updates/check');
+    renderPluginUpdates();
+  }
+}
+
+function renderPluginUpdates() {
+  const u = pluginUpd;
+  if (!u) return;
+  $('#plugin-upd-card').hidden = !u.linked;
+  $('#tabs button[data-tab="dashboard"]').classList.toggle('has-update', !!(selfUpd?.available && selfUpd?.update_available) || !!u.updates.length);
+  markSections();
+  if (!u.linked) return;
+  const f = $('#plugin-upd-form');
+  const versions = [...new Set([...TAKGOV_VERSIONS, u.product_version].filter(takgovVersionOK))]
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  f.version.innerHTML = "<option value=''>each plugin's own version</option>" + versions.map((x) => `<option>${esc(x)}</option>`).join('');
+  f.version.value = u.product_version || '';
+  f.product.value = u.product || 'ATAK-CIV';
+  $('#plugin-upd-product-row').hidden = !u.product_version;
+  const n = u.updates.length;
+  $('#plugin-upd-state').innerHTML = u.checking ? '<span class="pill">checking</span>'
+    : n ? `<span class="pill warn">${n === 1 ? '1 update' : `${n} updates`}</span>`
+    : u.checked && !u.error ? '<span class="pill ok">up to date</span>' : '';
+  const parts = [];
+  if (u.error) parts.push(`<span class="error">tak.gov check failed: ${esc(u.error)}</span>`);
+  parts.push(n ? '<span>tak.gov has newer versions of these plugins. Update adds the new version to the update server, and devices get it from there.</span>'
+    : "<span>The update server's plugins are compared with tak.gov once a day.</span>");
+  parts.push(u.checked ? `<span>Last checked ${esc(new Date(u.checked).toLocaleString())}</span>` : '<span>Not checked yet</span>');
+  $('#plugin-upd-text').innerHTML = parts.join(' ');
+  $('#plugin-upd-wrap').hidden = !n;
+  $('#plugin-upd-all').hidden = n < 2;
+  $('#plugin-upd-table tbody').innerHTML = u.updates.map((p, i) => `<tr>
+    <td><img class="app-icon" src="api/apps/${esc(p.app_id)}/icon" alt=""></td>
+    <td data-no-i18n>${esc(p.name)}<div class="muted">${esc(p.package)}</div></td>
+    <td data-no-i18n>${esc(p.product.replace('ATAK-', ''))} ${esc(p.product_version)}</td>
+    <td><span data-no-i18n>${esc(p.installed_version)}</span>${p.installed_atak ? `<div class="muted">for ATAK ${esc(p.installed_atak)}</div>` : ''}</td>
+    <td data-no-i18n><strong>${esc(p.version)}</strong></td>
+    <td><button type="button" class="small primary" data-plugin-upd="${i}">Update</button></td></tr>`).join('');
+}
+
+async function installPluginUpdate(p, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Adding…';
+  try {
+    await api('POST', 'api/takgov/install', { apk_url: p.apk_url, apk_hash: p.apk_hash, icon_url: p.icon_url, name: p.name });
+  } catch (ex) {
+    btn.disabled = false;
+    btn.textContent = 'Update';
+    throw ex;
+  }
+}
+
+$('#plugin-upd-table').addEventListener('click', guard(async (e) => {
+  const btn = e.target.closest('[data-plugin-upd]');
+  if (!btn) return;
+  const p = pluginUpd.updates[+btn.dataset.pluginUpd];
+  await installPluginUpdate(p, btn);
+  toast(`Added ${p.name} ${p.version}`);
+  await loadPluginUpdates();
+}));
+
+$('#plugin-upd-all').addEventListener('click', guard(async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    for (const b of document.querySelectorAll('#plugin-upd-table [data-plugin-upd]')) await installPluginUpdate(pluginUpd.updates[+b.dataset.pluginUpd], b);
+    toast('Plugins updated');
+  } finally {
+    btn.disabled = false;
+    await loadPluginUpdates();
+  }
+}));
+
+$('#plugin-upd-form').addEventListener('change', guard(async () => {
+  const f = $('#plugin-upd-form');
+  f.version.disabled = f.product.disabled = true;
+  try {
+    pluginUpd = await api('PUT', 'api/takgov/updates/settings', { product: f.product.value, product_version: f.version.value });
+  } finally {
+    f.version.disabled = f.product.disabled = false;
+  }
+  renderPluginUpdates();
+}));
+
+$('#plugin-upd-check').addEventListener('click', guard(async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    pluginUpd = await api('POST', 'api/takgov/updates/check');
+    renderPluginUpdates();
+  } finally {
+    btn.disabled = false;
+  }
+}));
+
 // ---------- EdgeTAK updates ----------
 
 let selfUpd = null;
@@ -826,7 +930,7 @@ function renderSelfUpdate() {
   const u = selfUpd;
   if (!u) return;
   // A dot on the Dashboard tab says an update is waiting.
-  $('#tabs button[data-tab="dashboard"]').classList.toggle('has-update', !!(u.available && u.update_available));
+  $('#tabs button[data-tab="dashboard"]').classList.toggle('has-update', !!(u.available && u.update_available) || !!pluginUpd?.updates?.length);
   markSections();
   const st = u.status;
   const running = st?.state === 'running' || !!selfUpdWatch;

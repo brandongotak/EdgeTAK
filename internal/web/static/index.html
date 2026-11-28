@@ -99,6 +99,22 @@
         <label class="check" id="update-pre-row" hidden><input type="checkbox" id="update-pre"> Include pre-releases <span class="muted">(release candidates, for testing before a release; leave off on servers people rely on)</span></label>
         <details id="update-notes" hidden><summary>Release notes</summary><pre class="notes"></pre></details>
       </div>
+      <div class="card" id="plugin-upd-card" hidden>
+        <div class="card-head"><h2>Plugin updates from tak.gov</h2><span id="plugin-upd-state"></span></div>
+        <p id="plugin-upd-text" class="muted"></p>
+        <form id="plugin-upd-form" class="inline-form">
+          <label>Check against ATAK <select name="version"></select></label>
+          <label id="plugin-upd-product-row" hidden>Product <select name="product"><option value="ATAK-CIV">CIV</option><option value="ATAK-MIL">MIL</option><option value="ATAK-GOV">GOV</option></select></label>
+        </form>
+        <div class="table-wrap" id="plugin-upd-wrap" hidden><table id="plugin-upd-table">
+          <thead><tr><th></th><th>Plugin</th><th>ATAK</th><th>On this server</th><th>On tak.gov</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="inline-form">
+          <button type="button" class="small" id="plugin-upd-check">Check now</button>
+          <button type="button" class="small primary" id="plugin-upd-all" hidden>Update all</button>
+        </div>
+      </div>
       <div class="card">
         <div class="card-head"><h2>Connected clients</h2><span class="muted" id="clients-updated"></span></div>
         <div class="table-wrap"><table id="clients-table">

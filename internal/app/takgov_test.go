@@ -26,7 +26,7 @@ func TestTakGov(t *testing.T) {
 	hash := hex.EncodeToString(sum[:])
 
 	var mu sync.Mutex
-	approved := false
+	approved, newer := false, false
 	refresh := "refresh-1"
 	refreshes := 0
 	idToken := "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"admin@example.org"}`)) + ".y"
@@ -77,12 +77,17 @@ func TestTakGov(t *testing.T) {
 					json.NewEncoder(w).Encode([]any{})
 					return
 				}
-				json.NewEncoder(w).Encode([]map[string]any{
+				list := []map[string]any{
 					{"display_name": "Hello World", "package_name": "com.example.helloworld", "version": "1.0", "apk_hash": hash,
 						"apk_url": fake.URL + "/eud_api/software/v1/plugins/hello/apk", "icon_url": fake.URL + "/eud_api/software/v1/plugins/hello/icon"},
 					{"display_name": "Tampered", "package_name": "com.example.bad", "version": "2.0", "apk_hash": strings.Repeat("0", 64),
 						"apk_url": fake.URL + "/eud_api/software/v1/plugins/bad/apk"},
-				})
+				}
+				if newer {
+					list = append(list, map[string]any{"display_name": "Hello World", "package_name": "com.example.helloworld", "version": "1.1",
+						"apk_url": fake.URL + "/eud_api/software/v1/plugins/hello11/apk"})
+				}
+				json.NewEncoder(w).Encode(list)
 			case "/eud_api/software/v1/plugins/hello/apk", "/eud_api/software/v1/plugins/bad/apk":
 				w.Header().Set("Content-Disposition", `attachment; filename="HelloWorld-1.0.apk"`)
 				w.Write(apk)
@@ -162,6 +167,41 @@ func TestTakGov(t *testing.T) {
 		t.Errorf("not marked installed: %v", v)
 	}
 
+	// Plugin updates (Dashboard): none while tak.gov has nothing newer,
+	// then the newer Hello World.
+	if _, v := call("POST", "/admin/api/takgov/updates/check", nil); v["linked"] != true || len(v["updates"].([]any)) != 0 || v["checked"] == nil || v["error"] != nil {
+		t.Fatalf("updates = %v", v)
+	}
+	mu.Lock()
+	newer = true
+	mu.Unlock()
+	_, v = call("POST", "/admin/api/takgov/updates/check", nil)
+	ups, _ := v["updates"].([]any)
+	if len(ups) != 1 {
+		t.Fatalf("updates = %v", v)
+	}
+	if u := ups[0].(map[string]any); u["package"] != "com.example.helloworld" || u["installed_version"] != "1.0" || u["version"] != "1.1" ||
+		u["product"] != "ATAK-CIV" || u["product_version"] != "5.6.0" || u["app_id"] != hash || !strings.HasSuffix(u["apk_url"].(string), "/hello11/apk") {
+		t.Errorf("update = %v", u)
+	}
+	if _, v := call("GET", "/admin/api/takgov/updates", nil); len(v["updates"].([]any)) != 1 {
+		t.Errorf("cached updates = %v", v)
+	}
+
+	// A chosen ATAK version: tak.gov lists nothing for 5.9.0 here.
+	if code, _ := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.9; drop"}); code != 400 {
+		t.Errorf("bad version = %d", code)
+	}
+	if _, v := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.9.0"}); v["product_version"] != "5.9.0" || len(v["updates"].([]any)) != 0 {
+		t.Errorf("for 5.9.0 = %v", v)
+	}
+	if _, v := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.6.0"}); len(v["updates"].([]any)) != 1 {
+		t.Errorf("for 5.6.0 = %v", v)
+	}
+	if _, v := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product_version": ""}); v["product_version"] != "" || len(v["updates"].([]any)) != 1 {
+		t.Errorf("back to each plugin's version = %v", v)
+	}
+
 	// Unlink: the token is gone here and at tak.gov.
 	if _, v := call("DELETE", "/admin/api/takgov", nil); v["linked"] != false {
 		t.Errorf("unlink = %v", v)
@@ -176,5 +216,8 @@ func TestTakGov(t *testing.T) {
 	mu.Unlock()
 	if code, _ := call("GET", "/admin/api/takgov/plugins?product=ATAK-CIV&product_version=5.6.0", nil); code != 502 {
 		t.Errorf("plugins after unlinking = %d", code)
+	}
+	if _, v := call("POST", "/admin/api/takgov/updates/check", nil); v["linked"] != false || len(v["updates"].([]any)) != 0 {
+		t.Errorf("updates after unlinking = %v", v)
 	}
 }

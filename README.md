@@ -678,6 +678,16 @@ publishes without downloading and uploading them by hand.
 3. **Add** downloads the plugin from tak.gov, checks it against the hash
    tak.gov lists, and adds it to the update server like an upload.
 
+**Plugin updates:** while an account is linked, EdgeTAK compares the update
+server's APKs with tak.gov once a day (and on **Check now**). Each plugin is
+checked against tak.gov's list for the ATAK version it was built for, and the
+Dashboard lists newer versions with an **Update** button, which adds the new
+version to the update server like **Add**. A dot on the Dashboard tab shows
+that updates are waiting. **Check against ATAK** can instead name the ATAK
+version (and CIV, MIL or GOV) your devices run: every APK is then checked
+against tak.gov's list for that version, and a plugin built for another ATAK
+version is offered tak.gov's build for yours.
+
 **Unlink** forgets the token (and signs it out at tak.gov); plugins already
 added stay. The server needs to reach `tak.gov` and `auth.tak.gov` over
 HTTPS. If the account is unused for long enough that tak.gov ends the

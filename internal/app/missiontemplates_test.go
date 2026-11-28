@@ -80,7 +80,9 @@ func TestMissionTemplates(t *testing.T) {
 	if st != 201 || v["files"] != 1.0 || v["items"] != 2.0 || v["invited"].(float64) < 2 {
 		t.Fatalf("create = %d %v", st, v)
 	}
-	bs.expect(func(e *cot.Event) bool { return e.Type == "t-x-m-i" && strings.Contains(e.Detail.XML, `name="SAR 2026-11-27"`) }, "invitation")
+	bs.expect(func(e *cot.Event) bool {
+		return e.Type == "t-x-m-i" && strings.Contains(e.Detail.XML, `name="SAR 2026-11-27"`)
+	}, "invitation")
 
 	m := firstMission(t, alice.want(200, "GET", base+"SAR%202026-11-27", nil))
 	if role, _ := m["defaultRole"].(map[string]any); m["description"] != "Search pattern" || role["type"] != "MISSION_READONLY_SUBSCRIBER" {

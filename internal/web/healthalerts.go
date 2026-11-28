@@ -187,7 +187,7 @@ func (s *Server) healthAlertsStart(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(healthCheckEvery)
 		defer t.Stop()
-		lastUpdateCheck := time.Time{}
+		lastUpdateCheck, lastPluginCheck := time.Time{}, time.Time{}
 		for {
 			select {
 			case <-ctx.Done():
@@ -198,6 +198,12 @@ func (s *Server) healthAlertsStart(ctx context.Context) {
 				lastUpdateCheck = time.Now()
 				cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				s.checkSelfUpdate(cctx) // offline servers just don't hear about updates
+				cancel()
+			}
+			if time.Since(lastPluginCheck) >= pluginUpdateCheckEvery && s.Store.TakGov().RefreshToken != "" {
+				lastPluginCheck = time.Now()
+				cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+				s.checkPluginUpdates(cctx)
 				cancel()
 			}
 			s.CheckHealthAlerts(time.Now())

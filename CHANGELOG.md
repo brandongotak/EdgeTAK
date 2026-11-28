@@ -10,6 +10,21 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.19.0-rc.2 (2026-11-28)
+
+**Plugin updates from tak.gov.** With a tak.gov account linked (Data →
+Plugins), the Dashboard lists plugins tak.gov has newer versions of, with
+the version on this server and on tak.gov. EdgeTAK checks once a day and on
+**Check now**; **Update** (or **Update all**) downloads the new version,
+checks it against tak.gov's hash and adds it to the update server, and a
+dot on the Dashboard tab shows updates are waiting. By default each plugin
+is checked against tak.gov's list for the ATAK version it was built for;
+**Check against ATAK** can instead name the ATAK version and product (CIV,
+MIL, GOV) your devices run, and a plugin built for another ATAK version is
+then offered tak.gov's build for yours.
+
+Also in this pre-release: everything in rc.1 below.
+
 ## v1.19.0-rc.1 (2026-11-27)
 
 **Share map.** Data → Share map makes a link to a live, read-only map for

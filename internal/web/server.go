@@ -119,6 +119,7 @@ type Server struct {
 	fences        geofenceState
 	ldap          ldapState
 	takgov        takGovState
+	pluginUpd     pluginUpdateState
 	pushed        pushedFiles
 	sim           simState
 	hooks         webhookState
@@ -195,6 +196,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.profileRoutes(mux)
 	s.appRoutes(mux)
 	s.takGovRoutes(mux)
+	s.pluginUpdateRoutes(mux)
 	s.overlayRoutes(mux)
 	s.simRoutes(mux)
 	s.webhookRoutes(mux)
