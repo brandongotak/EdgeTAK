@@ -164,6 +164,7 @@ const loaders = {
   simulator: loadSim,
   webhooks: loadWebhooks,
   apikeys: loadAPIKeys,
+  ai: loadAI,
   extensions: loadExtensions,
   audit: () => loadAudit(),
   settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadLetsEncrypt(), loadMesh(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
@@ -7032,6 +7033,132 @@ $('#hook-table').addEventListener('click', guard(async (e) => {
     toast(h.off ? `${h.name} is on` : `${h.name} is off`);
   }
   if (d.hookDel && confirm(`Delete the webhook ${h.name}?`)) renderWebhooks(await api('DELETE', `api/webhooks/${encodeURIComponent(h.id)}`));
+}));
+
+// ---------- AI ----------
+
+let aiState = null;
+
+async function loadAI() {
+  const [v, groups, sums] = await Promise.all([api('GET', 'api/ai'), api('GET', 'api/groups'), api('GET', 'api/ai/summaries')]);
+  allGroups = groups;
+  aiState = v;
+  const f = $('#ai-form');
+  f.provider.value = v.provider;
+  f.model.value = v.model || '';
+  f.base_url.value = v.base_url || '';
+  f.api_key.value = '';
+  f.api_key.placeholder = v.has_key ? 'saved (leave empty to keep it)' : '';
+  aiProviderFields();
+  $('#ai-state').innerHTML = v.provider ? `<span class="pill ok">${v.provider === 'anthropic' ? 'Claude' : 'local model'}</span>` : '<span class="pill">off</span>';
+  $('#ai-summary-card').hidden = $('#ai-bot-card').hidden = !v.provider;
+  $('#ai-sources').innerHTML = [v.cot_history ? 'CoT history is on.' : 'CoT history is off: map events and movements are left out.',
+    v.chat_log ? 'The chat log is on.' : 'The chat log is off: chat is left out.'].map((x) => `<span>${x}</span>`).join(' ');
+  $('#ai-schedule-form').every.value = String(v.summary_every_hours || 0);
+  $('#ai-summary-go').disabled = !!v.summarizing;
+  const b = $('#ai-bot-form');
+  b.enabled.checked = v.bot.enabled;
+  b.callsign.value = v.bot.callsign || '';
+  b.lat.value = v.bot.lat || '';
+  b.lon.value = v.bot.lon || '';
+  b.per_hour.value = v.bot.per_hour;
+  renderChips('#ai-bot-groups', v.bot.groups || []);
+  renderAISummaries(sums);
+  $('#ai-recent tbody').innerHTML = v.recent.length ? v.recent.map((q) => `<tr>
+    <td>${esc(date(q.time))}</td>
+    <td data-no-i18n>${esc(q.callsign)}${q.username ? `<div class="muted">${esc(q.username)}</div>` : ''}</td>
+    <td class="wrap" data-no-i18n>${esc(q.question)}</td>
+    <td class="wrap"><span data-no-i18n>${esc(q.answer)}</span>${q.error ? `<div class="error" data-no-i18n>${esc(q.error)}</div>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="muted">No questions yet</td></tr>';
+}
+
+function aiProviderFields() {
+  const p = $('#ai-form').provider.value;
+  for (const el of document.querySelectorAll('#ai-form .ai-any')) el.hidden = !p;
+  for (const el of document.querySelectorAll('#ai-form .ai-openai')) el.hidden = p !== 'openai';
+  for (const el of document.querySelectorAll('#ai-form .ai-anthropic')) el.hidden = p !== 'anthropic';
+  $('#ai-form').model.placeholder = p === 'openai' ? 'llama3.1:8b' : 'claude-opus-5-5';
+}
+
+function renderAISummaries(list) {
+  $('#ai-summary-list').innerHTML = list.map((m, i) => `<details class="ai-summary"${i === 0 ? ' open' : ''}>
+    <summary><strong>${esc(date(m.from))} – ${esc(date(m.to))}</strong> <span class="muted">${m.by === 'schedule' ? 'scheduled' : `<span data-no-i18n>${esc(m.by)}</span>`}${m.model ? ` · <span data-no-i18n>${esc(m.model)}</span>` : ''}</span></summary>
+    <div class="chat-text" data-no-i18n>${esc(m.text)}</div>
+    <div class="inline-form"><button type="button" class="small" data-ai-copy="${esc(m.id)}">Copy</button><button type="button" class="small danger" data-ai-del="${esc(m.id)}">Delete</button></div>
+  </details>`).join('') || '<p class="muted">No summaries yet</p>';
+  $('#ai-summary-list').summaries = list;
+}
+
+$('#ai-form').provider.addEventListener('change', aiProviderFields);
+
+$('#ai-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = { provider: f.provider.value, model: f.model.value.trim(), base_url: f.base_url.value.trim(), summary_every_hours: +$('#ai-schedule-form').every.value };
+  if (f.api_key.value.trim()) body.api_key = f.api_key.value.trim();
+  await api('PUT', 'api/ai', body);
+  toast('AI settings saved');
+  loadAI();
+}));
+
+$('#ai-test').addEventListener('click', guard(async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const r = await api('POST', 'api/ai/test');
+    toast(`The model answered: ${r.text}`);
+  } finally {
+    btn.disabled = false;
+  }
+}));
+
+$('#ai-schedule-form').every.addEventListener('change', guard(async () => {
+  const f = $('#ai-form');
+  await api('PUT', 'api/ai', { provider: aiState.provider, model: f.model.value.trim(), base_url: f.base_url.value.trim(), summary_every_hours: +$('#ai-schedule-form').every.value });
+  toast('Schedule saved');
+}));
+
+$('#ai-summary-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const btn = $('#ai-summary-go');
+  btn.disabled = true;
+  btn.textContent = 'Writing…';
+  try {
+    await api('POST', 'api/ai/summaries', { hours: +e.target.hours.value });
+    toast('Summary written');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Write summary';
+  }
+  renderAISummaries(await api('GET', 'api/ai/summaries'));
+}));
+
+$('#ai-summary-list').addEventListener('click', guard(async (e) => {
+  const list = $('#ai-summary-list').summaries || [];
+  if (e.target.dataset.aiCopy) {
+    const m = list.find((x) => x.id === e.target.dataset.aiCopy);
+    await navigator.clipboard.writeText(m.text);
+    toast('Copied');
+  } else if (e.target.dataset.aiDel) {
+    if (!confirm('Delete this summary?')) return;
+    await api('DELETE', `api/ai/summaries/${encodeURIComponent(e.target.dataset.aiDel)}`);
+    renderAISummaries(await api('GET', 'api/ai/summaries'));
+  }
+}));
+
+$('#ai-bot-here').addEventListener('click', () => {
+  const c = map.getCenter();
+  $('#ai-bot-form').lat.value = c.lat.toFixed(6);
+  $('#ai-bot-form').lon.value = c.lng.toFixed(6);
+});
+
+$('#ai-bot-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  await api('PUT', 'api/ai/bot', { enabled: f.enabled.checked, callsign: f.callsign.value.trim(), lat: +f.lat.value || 0, lon: +f.lon.value || 0,
+    groups: checkedIn('#ai-bot-groups'), per_hour: +f.per_hour.value || 0 });
+  toast('Chat bot saved');
+  loadAI();
 }));
 
 // ---------- API keys ----------

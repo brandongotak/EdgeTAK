@@ -344,7 +344,7 @@
   <p>Invia gli avvisi a Discord, Slack, Microsoft Teams, ntfy (notifiche sul telefono) o a qualsiasi URL, così le persone li ricevono anche con la console chiusa.</p>
   <ol>
     <li>Ottieni un URL webhook dal servizio (la pagina riporta i passaggi per ciascuno).</li>
-    <li><strong>Aggiungi webhook</strong>, scegli il servizio, incolla l'URL e scegli gli avvisi: emergenze, richieste MEDEVAC, geofence, contatto perso, registrazioni, modifiche degli amministratori, stato del server, accessi bloccati.</li>
+    <li><strong>Aggiungi webhook</strong>, scegli il servizio, incolla l'URL e scegli gli avvisi: emergenze, richieste MEDEVAC, riepiloghi IA, geofence, contatto perso, registrazioni, modifiche degli amministratori, stato del server, accessi bloccati.</li>
     <li>Salva e premi <strong>Invia prova</strong>.</li>
   </ol>
   <p>Limita un webhook a dei gruppi per ricevere solo gli avvisi sui dispositivi di quegli utenti.</p>
@@ -363,6 +363,16 @@
     <li>Smette di funzionare quando la elimini, quando scade o quando il suo utente viene eliminato o disattivato.</li>
     <li>L'elenco mostra quando e da dove ogni chiave è stata usata l'ultima volta, e il <a data-goto="audit">registro di controllo</a> indica la chiave dietro ogni modifica.</li>
     <li><strong>Prometheus:</strong> le metriche di EdgeTAK (dispositivi, traffico CoT, utenti, avvisi, federazione, CPU, memoria, disco) sono all'indirizzo <code>/metrics</code>. Dai a Prometheus una chiave di sola lettura di un amministratore; la scheda in fondo a questa pagina ha un job di raccolta pronto e il certificato della CA.</li>
+  </ul>
+</article>
+
+<article class="help-topic" id="help-ai" data-group="Server" data-tab="ai" data-title="IA">
+  <h2>IA</h2>
+  <p>Un modello linguistico, Claude o un modello locale, scrive riepiloghi della situazione e risponde ai dispositivi come chatbot. Nulla viene inviato a un modello finché non scegli un fornitore.</p>
+  <ul>
+    <li><strong>Fornitore:</strong> <em>Claude</em> richiede una chiave API Anthropic (console.anthropic.com) e che il server raggiunga api.anthropic.com; i dati che servono a un riepilogo o a una risposta (nominativi, posizioni, chat, richieste MEDEVAC) vengono inviati ad Anthropic. <em>Modello locale o altro</em> è qualsiasi server con API in stile OpenAI, come Ollama (<code>http://&lt;host&gt;:11434/v1</code>), nella tua rete; eseguilo su un computer con GPU e scegli un modello che sappia usare gli strumenti. <em>Prova la connessione</em> verifica le impostazioni.</li>
+    <li><strong>Riepiloghi della situazione</strong> coprono dall'ultima ora a 48 ore: dispositivi connessi e disconnessi, emergenze, richieste MEDEVAC, rapporti, eventi della mappa, spostamenti e chat. Attiva la cronologia CoT e il registro chat (Messaggi) per riepiloghi completi. <em>Scrivine anche uno ogni</em> invia un riepilogo pianificato ai webhook con <em>Riepiloghi IA</em> spuntato.</li>
+    <li><strong>Chatbot:</strong> un contatto sulla mappa dei dispositivi a cui gli utenti scrivono in GeoChat. Consulta dispositivi, distanze e direzioni, emergenze, richieste MEDEVAC e attività recenti, solo per ciò che vedono i gruppi dell'utente che chiede, e non può modificare nulla. Scegli quali gruppi lo vedono e quante domande all'ora può fare ogni utente; <em>Domande recenti</em> mostra domande e risposte.</li>
   </ul>
 </article>
 

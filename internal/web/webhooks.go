@@ -27,7 +27,7 @@ import (
 // the groups whose devices it cares about. Delivery is in the background,
 // retried, and limited per webhook so a burst can't flood a channel.
 
-var webhookKinds = []string{"emergency", "medevac", "geofence", "lost_contact", "ended", "signup", "admin", "server", "security"}
+var webhookKinds = []string{"emergency", "medevac", "geofence", "lost_contact", "ended", "signup", "admin", "server", "security", "summary"}
 
 var webhookFormats = map[string]bool{"discord": true, "slack": true, "teams": true, "ntfy": true, "json": true}
 
@@ -226,7 +226,7 @@ func urlHost(u string) string {
 
 // ---- message formats ----
 
-var webhookEmoji = map[string]string{"emergency": "🚨", "medevac": "🚑", "geofence": "🚧", "lost_contact": "📡", "ended": "✅", "signup": "👤", "test": "🔔", "admin": "🛠️", "server": "🖥️", "security": "🔒"}
+var webhookEmoji = map[string]string{"emergency": "🚨", "medevac": "🚑", "geofence": "🚧", "lost_contact": "📡", "ended": "✅", "signup": "👤", "test": "🔔", "admin": "🛠️", "server": "🖥️", "security": "🔒", "summary": "📝"}
 
 func (a notice) headline() string {
 	h := a.Title

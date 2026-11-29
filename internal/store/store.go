@@ -254,6 +254,9 @@ type db struct {
 
 	Medevacs []*Medevac `json:"medevacs,omitempty"` // oldest first, the last maxMedevacs
 
+	AI          AISettings  `json:"ai"`
+	AISummaries []AISummary `json:"ai_summaries,omitempty"` // newest last, the last maxAISummaries
+
 	// PlainTCPOff turns off the plain TCP streaming port (8087), which is
 	// on by default; PlainTCPOn turns it on where the configuration has no
 	// tcp_addr (installed with --no-plaintext).
@@ -3423,4 +3426,89 @@ func (s *Store) SetFRPEnabled(on bool) error {
 	defer s.mu.Unlock()
 	s.db.FRPEnabled = on
 	return s.save()
+}
+
+// ---- AI ----
+
+// AISettings is the language model EdgeTAK uses for situation summaries
+// and the chat bot.
+type AISettings struct {
+	Provider string `json:"provider,omitempty"` // "" (off), "anthropic" or "openai"
+	APIKey   string `json:"api_key,omitempty"`  // secret
+	Model    string `json:"model,omitempty"`
+	BaseURL  string `json:"base_url,omitempty"` // OpenAI-style servers
+
+	SummaryEvery int       `json:"summary_every_hours,omitempty"` // scheduled summaries to webhooks; 0 = off
+	SummaryLast  time.Time `json:"summary_last,omitzero"`
+
+	Bot AIBot `json:"bot"`
+}
+
+// AIBot is the chat bot devices message like any contact.
+type AIBot struct {
+	Enabled  bool     `json:"enabled"`
+	Callsign string   `json:"callsign,omitempty"`
+	Lat      float64  `json:"lat"`
+	Lon      float64  `json:"lon"`
+	Groups   []string `json:"groups,omitempty"`   // who sees and may use it; empty = everyone
+	PerHour  int      `json:"per_hour,omitempty"` // questions per user an hour; 0 = the default
+}
+
+// AISummary is a situation summary the model wrote.
+type AISummary struct {
+	ID      string    `json:"id"`
+	Created time.Time `json:"created"`
+	By      string    `json:"by"` // admin, or "schedule"
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+	Text    string    `json:"text"`
+	Model   string    `json:"model,omitempty"`
+	Tokens  int64     `json:"tokens,omitempty"`
+}
+
+const maxAISummaries = 100
+
+func (s *Store) AI() AISettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	a := s.db.AI
+	a.Bot.Groups = slices.Clone(a.Bot.Groups)
+	return a
+}
+
+func (s *Store) UpdateAI(fn func(a *AISettings)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.db.AI)
+	return s.save()
+}
+
+func (s *Store) AddAISummary(sum AISummary) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.db.AISummaries = append(s.db.AISummaries, sum)
+	if n := len(s.db.AISummaries); n > maxAISummaries {
+		s.db.AISummaries = slices.Clone(s.db.AISummaries[n-maxAISummaries:])
+	}
+	return s.save()
+}
+
+// AISummaries are the saved summaries, newest first.
+func (s *Store) AISummaries() []AISummary {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := slices.Clone(s.db.AISummaries)
+	slices.Reverse(out)
+	return out
+}
+
+func (s *Store) DeleteAISummary(id string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.db.AISummaries)
+	s.db.AISummaries = slices.DeleteFunc(s.db.AISummaries, func(x AISummary) bool { return x.ID == id })
+	if len(s.db.AISummaries) == n {
+		return false, nil
+	}
+	return true, s.save()
 }

@@ -10,6 +10,31 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.20.0-rc.1 (2026-11-29)
+
+**AI.** Server → AI connects a language model: Claude (with an Anthropic
+API key) or any server with an OpenAI-style API on your own network, such
+as Ollama, llama.cpp or LM Studio. Nothing is sent to a model until you
+choose one; with Claude, the records a summary or answer needs (callsigns,
+positions, chat, MEDEVAC requests) go to Anthropic.
+
+**Situation summaries.** A plain-language summary of the last hour to 48
+hours for a shift handover or after-action review: devices connected and
+offline, emergencies, MEDEVAC requests, field reports, map events,
+movements and chat (with CoT history and the chat log on), written in the
+console's language. Summaries can also be written every 1 to 24 hours and
+sent to webhooks with the new **AI summaries** alert ticked.
+
+**Chat bot.** A contact on devices' maps that users message in GeoChat:
+"who's closest to me?", "where is BRAVO-2?", "any open MEDEVACs?". It
+looks up connected devices (distance and bearing from the person asking,
+MGRS), emergencies, MEDEVAC requests and recent activity, seeing only what
+the asking user's groups can see, and can't send messages to others or
+change anything. Choose which groups see it and how many questions each
+user may ask an hour; the page lists recent questions and answers.
+
+A pre-release.
+
 ## v1.19.0 (2026-11-28)
 
 **Share map.** Data → Share map makes a link to a live, read-only map for

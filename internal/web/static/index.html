@@ -63,6 +63,7 @@
       <button data-tab="settings" data-section="server">Settings</button>
       <button data-tab="webhooks" data-section="server">Webhooks</button>
       <button data-tab="apikeys" data-section="server">API keys</button>
+      <button data-tab="ai" data-section="server">AI</button>
       <button data-tab="extensions" data-section="server">Extensions</button>
       <button data-tab="audit" data-section="server">Audit log</button>
       <button data-tab="simulator" data-section="server">Simulator</button>
@@ -273,6 +274,7 @@
             <label class="chip"><input type="checkbox" value="admin">Admin changes</label>
             <label class="chip"><input type="checkbox" value="server">Server health</label>
             <label class="chip"><input type="checkbox" value="security">Blocked sign-ins</label>
+            <label class="chip"><input type="checkbox" value="summary">AI summaries</label>
           </div>
           <div class="muted picker-label">About devices in these groups (none selected = all; sign-ups only go to webhooks without groups)</div>
           <div id="hook-groups" class="group-picker"></div>
@@ -280,6 +282,65 @@
           <div class="inline-form"><span class="spacer"></span><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
         </form>
       </dialog>
+    </section>
+
+    <section id="tab-ai" class="tab" hidden>
+      <div class="card">
+        <div class="card-head"><h2>AI provider</h2><span id="ai-state"></span></div>
+        <p class="muted">A language model writes situation summaries and answers devices as a chat bot. Off until you choose one. With Claude, the records a summary or answer needs (callsigns, positions, chat, MEDEVAC requests) are sent to Anthropic; a local model keeps everything on your network.</p>
+        <form id="ai-form" class="stack wide">
+          <label>Provider <select name="provider">
+            <option value="">Off</option>
+            <option value="anthropic">Claude (Anthropic API)</option>
+            <option value="openai">Local or other model (OpenAI-style API: Ollama, llama.cpp, LM Studio…)</option>
+          </select></label>
+          <label class="ai-openai">Server address <input name="base_url" placeholder="http://192.168.1.20:11434/v1"></label>
+          <label class="ai-any">API key <input name="api_key" type="password" autocomplete="new-password"></label>
+          <label class="ai-any">Model <input name="model" list="ai-models" placeholder="claude-opus-5-5"></label>
+          <datalist id="ai-models"><option value="claude-opus-5-5"><option value="claude-sonnet-5-5"><option value="claude-haiku-5-5"></datalist>
+          <p class="muted ai-anthropic">Get a key at console.anthropic.com. The server needs to reach api.anthropic.com over HTTPS.</p>
+          <p class="muted ai-openai">For Ollama, run it on a computer with a GPU (a Raspberry Pi is too slow) and pull a model that can use tools, such as llama3.1 or qwen2.5. The key is optional.</p>
+          <div class="inline-form">
+            <button class="primary" type="submit">Save</button>
+            <button type="button" class="small" id="ai-test">Test the connection</button>
+          </div>
+        </form>
+      </div>
+      <div class="card" id="ai-summary-card">
+        <h2>Situation summaries</h2>
+        <p class="muted">A plain-language summary of a period for a shift handover or after-action review: who was active and where, emergencies, MEDEVAC requests, reports, map events and chat. It uses CoT history and the chat log when they are on.</p>
+        <p class="muted" id="ai-sources"></p>
+        <form id="ai-summary-form" class="inline-form">
+          <label>Summarize the last <select name="hours"><option value="1">hour</option><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select></label>
+          <button class="primary" type="submit" id="ai-summary-go">Write summary</button>
+        </form>
+        <form id="ai-schedule-form" class="inline-form">
+          <label>Also write one every <select name="every"><option value="0">never</option><option value="1">hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="6">6 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+          <span class="muted">and send it to webhooks with AI summaries ticked</span>
+        </form>
+        <div id="ai-summary-list" class="stack"></div>
+      </div>
+      <div class="card" id="ai-bot-card">
+        <h2>Chat bot</h2>
+        <p class="muted">A contact devices message in GeoChat like anyone else. It answers questions such as "who's closest to me?", "where is BRAVO-2?" or "any open MEDEVACs?" from the server's live data, seeing only what the asking user's groups can see. It can't send messages to others or change anything.</p>
+        <form id="ai-bot-form" class="stack wide">
+          <label class="check"><input type="checkbox" name="enabled"> Show the chat bot on devices</label>
+          <label>Callsign <input name="callsign" maxlength="40" placeholder="EdgeTAK AI"></label>
+          <div class="inline-form">
+            <label>Latitude <input name="lat" type="number" step="any" min="-90" max="90"></label>
+            <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180"></label>
+            <button type="button" class="small" id="ai-bot-here">Use the map's centre</button>
+          </div>
+          <div><span class="muted">Groups that see it and can ask (none ticked: everyone)</span><div id="ai-bot-groups" class="group-picker"></div></div>
+          <label class="inline-label">Questions per user an hour <input name="per_hour" type="number" min="1" max="1000" class="days-input"></label>
+          <div class="inline-form"><button class="primary" type="submit">Save</button></div>
+        </form>
+        <h3>Recent questions</h3>
+        <div class="table-wrap"><table id="ai-recent">
+          <thead><tr><th>Time</th><th>From</th><th>Question</th><th>Answer</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
     </section>
 
     <section id="tab-apikeys" class="tab" hidden>

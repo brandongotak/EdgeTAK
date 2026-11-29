@@ -344,7 +344,7 @@
   <p>Senden Sie Alarme an Discord, Slack, Microsoft Teams, ntfy (Benachrichtigungen auf dem Telefon) oder eine beliebige URL, damit man auch bei geschlossener Konsole davon erfährt.</p>
   <ol>
     <li>Besorgen Sie sich beim Dienst eine Webhook-URL (die Seite enthält die Schritte für jeden Dienst).</li>
-    <li><strong>Webhook hinzufügen</strong>, den Dienst wählen, die URL einfügen und die Alarme wählen: Notfälle, MEDEVAC-Anforderungen, Geofences, Kontaktverlust, Registrierungen, administrative Änderungen, Serverzustand, gesperrte Anmeldungen.</li>
+    <li><strong>Webhook hinzufügen</strong>, den Dienst wählen, die URL einfügen und die Alarme wählen: Notfälle, MEDEVAC-Anforderungen, KI-Zusammenfassungen, Geofences, Kontaktverlust, Registrierungen, administrative Änderungen, Serverzustand, gesperrte Anmeldungen.</li>
     <li>Speichern und auf <strong>Test senden</strong> klicken.</li>
   </ol>
   <p>Beschränken Sie einen Webhook auf Gruppen, um nur von den Geräten dieser Benutzer zu erfahren.</p>
@@ -363,6 +363,16 @@
     <li>Er funktioniert nicht mehr, wenn Sie ihn löschen, wenn er abläuft oder wenn sein Benutzer gelöscht oder deaktiviert wird.</li>
     <li>Die Liste zeigt, wann und von wo jeder Schlüssel zuletzt verwendet wurde, und das <a data-goto="audit">Audit-Protokoll</a> nennt den Schlüssel hinter jeder Änderung.</li>
     <li><strong>Prometheus:</strong> Die Metriken von EdgeTAK (Geräte, CoT-Verkehr, Benutzer, Alarme, Föderation, CPU, Speicher, Festplatte) stehen unter <code>/metrics</code>. Geben Sie Prometheus einen schreibgeschützten Schlüssel eines Administrators; die Karte unten auf dieser Seite enthält einen fertigen Scrape-Job und das CA-Zertifikat.</li>
+  </ul>
+</article>
+
+<article class="help-topic" id="help-ai" data-group="Server" data-tab="ai" data-title="KI">
+  <h2>KI</h2>
+  <p>Ein Sprachmodell, Claude oder ein lokales Modell, schreibt Lagezusammenfassungen und beantwortet Geräte als Chatbot. Nichts wird an ein Modell gesendet, bevor Sie einen Anbieter wählen.</p>
+  <ul>
+    <li><strong>Anbieter:</strong> <em>Claude</em> braucht einen Anthropic-API-Schlüssel (console.anthropic.com), und der Server muss api.anthropic.com erreichen; die Daten, die eine Zusammenfassung oder Antwort braucht (Rufnamen, Positionen, Chat, MEDEVAC-Anforderungen), gehen an Anthropic. <em>Lokales oder anderes Modell</em> ist jeder Server mit OpenAI-artiger API, etwa Ollama (<code>http://&lt;host&gt;:11434/v1</code>), in Ihrem eigenen Netz; betreiben Sie ihn auf einem Rechner mit GPU und wählen Sie ein Modell, das Werkzeuge nutzen kann. <em>Verbindung testen</em> prüft die Einstellungen.</li>
+    <li><strong>Lagezusammenfassungen</strong> umfassen die letzte Stunde bis 48 Stunden: verbundene und getrennte Geräte, Notfälle, MEDEVAC-Anforderungen, Berichte, Kartenereignisse, Bewegungen und Chat. Schalten Sie CoT-Verlauf und Chatprotokoll (Nachrichten) für vollständige Zusammenfassungen ein. <em>Außerdem eine schreiben alle</em> sendet planmäßig eine Zusammenfassung an Webhooks mit angekreuzten <em>KI-Zusammenfassungen</em>.</li>
+    <li><strong>Chatbot:</strong> ein Kontakt auf der Karte der Geräte, dem Benutzer in GeoChat schreiben. Er schlägt Geräte, Entfernungen und Richtungen, Notfälle, MEDEVAC-Anforderungen und letzte Aktivitäten nach, nur für das, was die Gruppen des Fragenden sehen, und kann nichts ändern. Wählen Sie, welche Gruppen ihn sehen und wie viele Fragen jeder Benutzer pro Stunde stellen darf; <em>Letzte Fragen</em> zeigt Fragen und Antworten.</li>
   </ul>
 </article>
 

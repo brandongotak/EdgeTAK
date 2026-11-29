@@ -1227,6 +1227,31 @@ grows with the square of the devices: 300 devices reporting every 2 seconds
 is about 150 reports a second in and 45,000 events a second out. Turn
 position history off first if you don't want the simulated devices recorded.
 
+### AI: situation summaries and a chat bot
+
+Server → AI connects a language model: **Claude** (an Anthropic API key from
+console.anthropic.com; the server must reach `api.anthropic.com`), or **any
+server with an OpenAI-style API** on your own network, such as Ollama
+(`http://<host>:11434/v1`), llama.cpp or LM Studio. Nothing is sent to a
+model until you choose one. With Claude, the records a summary or answer
+needs (callsigns, positions, chat, MEDEVAC requests) go to Anthropic; a local
+model keeps everything on your network but needs a computer with a GPU (a
+Raspberry Pi is too slow) and a model that can use tools (llama3.1, qwen2.5).
+
+- **Situation summaries:** a plain-language summary of the last hour to 48
+  hours for a shift handover or after-action review: devices connected and
+  offline, emergencies, MEDEVAC requests, field reports, map events,
+  movements and chat. They use CoT history and the chat log when those are
+  on. Summaries can also be written on a schedule (every 1 to 24 hours) and
+  sent to webhooks with **AI summaries** ticked. The last 100 are kept.
+- **Chat bot:** a contact on devices' maps that users message in GeoChat
+  ("who's closest to me?", "where is BRAVO-2?", "any open MEDEVACs?"). It
+  looks up connected devices with distance and bearing from the person
+  asking, emergencies, MEDEVAC requests and recent activity, seeing only
+  what the asking user's groups can see, and can't send messages to others
+  or change anything. Choose which groups see it and a limit of questions
+  per user an hour; the page lists recent questions and answers.
+
 ### Install the console as an app
 
 The console installs on phones and desktops (**Install app** in the top bar

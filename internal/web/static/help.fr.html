@@ -344,7 +344,7 @@
   <p>Envoyez des alertes vers Discord, Slack, Microsoft Teams, ntfy (notifications sur téléphone) ou n'importe quelle URL, pour que les gens soient prévenus même console fermée.</p>
   <ol>
     <li>Obtenez une URL de webhook auprès du service (la page donne les étapes pour chacun).</li>
-    <li><strong>Ajouter un webhook</strong>, choisissez le service, collez l'URL et choisissez les alertes : urgences, demandes MEDEVAC, géobarrières, perte de contact, inscriptions, changements d'administration, état du serveur, connexions bloquées.</li>
+    <li><strong>Ajouter un webhook</strong>, choisissez le service, collez l'URL et choisissez les alertes : urgences, demandes MEDEVAC, synthèses IA, géobarrières, perte de contact, inscriptions, changements d'administration, état du serveur, connexions bloquées.</li>
     <li>Enregistrez et appuyez sur <strong>Envoyer un test</strong>.</li>
   </ol>
   <p>Limitez un webhook à des groupes pour n'être prévenu que des appareils de ces utilisateurs.</p>
@@ -363,6 +363,16 @@
     <li>Elle cesse de fonctionner quand vous la supprimez, quand elle expire, ou quand son utilisateur est supprimé ou désactivé.</li>
     <li>La liste indique quand et d'où chaque clé a servi pour la dernière fois, et le <a data-goto="audit">journal d'audit</a> nomme la clé derrière chaque modification.</li>
     <li><strong>Prometheus :</strong> les métriques d'EdgeTAK (appareils, trafic CoT, utilisateurs, alertes, fédération, CPU, mémoire, disque) sont à l'adresse <code>/metrics</code>. Donnez à Prometheus une clé en lecture seule d'un administrateur ; la carte en bas de cette page fournit une tâche de collecte prête et le certificat de l'AC.</li>
+  </ul>
+</article>
+
+<article class="help-topic" id="help-ai" data-group="Serveur" data-tab="ai" data-title="IA">
+  <h2>IA</h2>
+  <p>Un modèle de langage, Claude ou un modèle local, rédige des synthèses de situation et répond aux appareils comme un bot de discussion. Rien n'est envoyé à un modèle tant que vous n'avez pas choisi de fournisseur.</p>
+  <ul>
+    <li><strong>Fournisseur :</strong> <em>Claude</em> demande une clé d'API Anthropic (console.anthropic.com) et que le serveur joigne api.anthropic.com ; les données nécessaires à une synthèse ou à une réponse (indicatifs, positions, discussions, demandes MEDEVAC) sont envoyées à Anthropic. <em>Modèle local ou autre</em> désigne tout serveur avec une API de type OpenAI, comme Ollama (<code>http://&lt;hôte&gt;:11434/v1</code>), sur votre propre réseau ; lancez-le sur un ordinateur avec GPU et choisissez un modèle capable d'utiliser des outils. <em>Tester la connexion</em> vérifie les paramètres.</li>
+    <li><strong>Synthèses de situation</strong> couvrent de la dernière heure à 48 heures : appareils connectés et hors ligne, urgences, demandes MEDEVAC, rapports, événements de carte, déplacements et discussions. Activez l'historique CoT et le journal des discussions (Messages) pour des synthèses complètes. <em>En rédiger aussi une toutes les</em> envoie une synthèse planifiée aux webhooks où <em>Synthèses IA</em> est coché.</li>
+    <li><strong>Bot de discussion :</strong> un contact sur la carte des appareils, auquel les utilisateurs écrivent dans GeoChat. Il consulte les appareils, distances et azimuts, urgences, demandes MEDEVAC et l'activité récente, uniquement pour ce que voient les groupes de l'utilisateur, et ne peut rien modifier. Choisissez les groupes qui le voient et le nombre de questions par utilisateur et par heure ; <em>Questions récentes</em> liste les questions et réponses.</li>
   </ul>
 </article>
 

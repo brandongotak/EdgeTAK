@@ -344,7 +344,7 @@
   <p>Send alerts to Discord, Slack, Microsoft Teams, ntfy (phone notifications) or any URL, so people hear about them with the console closed.</p>
   <ol>
     <li>Get a webhook URL from the service (the page has the steps for each).</li>
-    <li><strong>Add webhook</strong>, choose the service, paste the URL and choose the alerts: emergencies, MEDEVAC requests, geofences, lost contact, sign-ups, admin changes, server health, blocked sign-ins.</li>
+    <li><strong>Add webhook</strong>, choose the service, paste the URL and choose the alerts: emergencies, MEDEVAC requests, AI summaries, geofences, lost contact, sign-ups, admin changes, server health, blocked sign-ins.</li>
     <li>Save and press <strong>Send test</strong>.</li>
   </ol>
   <p>Limit a webhook to groups to hear only about those users' devices.</p>
@@ -363,6 +363,16 @@
     <li>It stops working when you delete it, when it expires, or when its user is deleted or disabled.</li>
     <li>The list shows when and from where each key was last used, and the <a data-goto="audit">audit log</a> names the key behind each change.</li>
     <li><strong>Prometheus:</strong> EdgeTAK's metrics (devices, CoT traffic, users, alerts, federation, CPU, memory, disk) are at <code>/metrics</code>. Give Prometheus a read-only key for an administrator; the card at the bottom of this page has a ready scrape job and the CA certificate.</li>
+  </ul>
+</article>
+
+<article class="help-topic" id="help-ai" data-group="Server" data-tab="ai" data-title="AI">
+  <h2>AI</h2>
+  <p>A language model, Claude or a local model, writes situation summaries and answers devices as a chat bot. Nothing is sent to a model until you choose a provider.</p>
+  <ul>
+    <li><strong>Provider:</strong> <em>Claude</em> needs an Anthropic API key (console.anthropic.com), and the server must reach api.anthropic.com; the records a summary or answer needs (callsigns, positions, chat, MEDEVAC requests) are sent to Anthropic. <em>Local or other model</em> is any server with an OpenAI-style API, such as Ollama (<code>http://&lt;host&gt;:11434/v1</code>), on your own network; run it on a computer with a GPU and pick a model that can use tools. <em>Test the connection</em> checks the settings.</li>
+    <li><strong>Situation summaries</strong> cover the last hour to 48 hours: devices connected and offline, emergencies, MEDEVAC requests, field reports, map events, movements and chat. Turn on CoT history and the chat log (Messages) for full summaries. <em>Also write one every</em> sends a summary on a schedule to webhooks with <em>AI summaries</em> ticked.</li>
+    <li><strong>Chat bot:</strong> a contact on devices' maps that users message in GeoChat. It looks up devices, distances and bearings, emergencies, MEDEVAC requests and recent activity, only for what the asking user's groups can see, and can't change anything. Choose which groups see it and how many questions each user may ask an hour; <em>Recent questions</em> lists what was asked and answered.</li>
   </ul>
 </article>
 

@@ -53,6 +53,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.ldapSyncStart(ctx)
 	s.eventsStart(ctx)
 	s.certWatchStart(ctx)
+	s.aiStart(ctx)
 	go func() {
 		t := time.NewTicker(presenceRefresh)
 		defer t.Stop()
@@ -99,7 +100,13 @@ func (s *Server) removeEvent() *cot.Event {
 // device, as ATAK sends one: the conversation id is the recipient's UID,
 // which ATAK files under the sender's (known) contact.
 func (s *Server) directEvent(toUID, toCallsign, from, text string) *cot.Event {
-	sender, msgID := s.senderUID(), uuid()
+	return chatEventFrom(s.senderUID(), from, toUID, toCallsign, text)
+}
+
+// chatEventFrom is a one-to-one GeoChat message from the server-side
+// contact sender (the server contact or the AI bot) to a device.
+func chatEventFrom(sender, from, toUID, toCallsign, text string) *cot.Event {
+	msgID := uuid()
 	ev := cot.NewEvent("b-t-f", "GeoChat."+sender+"."+toUID+"."+msgID, "h-g-i-g-o", 24*time.Hour)
 	ev.Detail.XML = `<__chat parent="RootContactGroup" groupOwner="false" messageId="` + msgID + `" chatroom="` + xmlEscape(toCallsign) +
 		`" id="` + xmlEscape(toUID) + `" senderCallsign="` + xmlEscape(from) + `">` +

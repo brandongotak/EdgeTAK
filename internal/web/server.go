@@ -73,6 +73,8 @@ type Server struct {
 	// ZeroTierAPI is the local ZeroTier service's API ("" =
 	// http://127.0.0.1:9993; tests use a fake).
 	ZeroTierAPI string
+	// AIHTTP reaches the AI provider (nil = a default client; tests use a fake).
+	AIHTTP *http.Client
 	// FederationDial reaches other servers for federation setup (tests).
 	FederationDial func(addr string) (net.Conn, error)
 	MediaMTX       *mediamtx.Manager // nil unless EdgeTAK runs MediaMTX itself
@@ -120,6 +122,7 @@ type Server struct {
 	ldap          ldapState
 	takgov        takGovState
 	pluginUpd     pluginUpdateState
+	aiS           aiState
 	pushed        pushedFiles
 	sim           simState
 	hooks         webhookState
@@ -197,6 +200,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.appRoutes(mux)
 	s.takGovRoutes(mux)
 	s.pluginUpdateRoutes(mux)
+	s.aiRoutes(mux)
 	s.overlayRoutes(mux)
 	s.simRoutes(mux)
 	s.webhookRoutes(mux)
