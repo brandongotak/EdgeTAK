@@ -37,6 +37,17 @@ type pluginUpdateState struct {
 	checked time.Time
 	err     string
 	updates []pluginUpdate
+	lists   []checkedList
+}
+
+// checkedList is one tak.gov list a check read: how many plugins tak.gov
+// lists there, and how many of the update server's APKs were compared.
+type checkedList struct {
+	Product  string `json:"product"`
+	Version  string `json:"product_version"`
+	Listed   int    `json:"listed"`
+	Compared int    `json:"compared"`
+	Failed   bool   `json:"failed,omitempty"`
 }
 
 // pluginUpdate is a newer version of an installed APK on tak.gov.
@@ -44,7 +55,7 @@ type pluginUpdate struct {
 	Name      string `json:"name"`
 	Package   string `json:"package"`
 	Installed string `json:"installed_version"`
-	BuiltFor  string `json:"installed_atak,omitempty"` // the ATAK version the installed APK is for, when not the one checked
+	BuiltFor  string `json:"installed_atak,omitempty"` // what the installed APK is built for (CIV 5.4.0), when not the one checked
 	AppID     string `json:"app_id"`                   // the installed APK, for its icon
 	HasIcon   bool   `json:"has_icon"`
 	Version   string `json:"version"`
@@ -79,15 +90,26 @@ func builtFor(a store.App) (product, version string) {
 		product = "ATAK-MIL"
 	case strings.HasSuffix(v, ".CIV"):
 		product = "ATAK-CIV"
+	case strings.HasSuffix(v, ".GOV"):
+		product = "ATAK-GOV"
 	}
-	return product, strings.TrimSuffix(strings.TrimSuffix(v, ".CIV"), ".MIL")
+	for _, suf := range []string{".CIV", ".MIL", ".GOV"} {
+		v = strings.TrimSuffix(v, suf)
+	}
+	return product, v
 }
 
-// forOther reports whether a is a plugin built for another ATAK version
-// than the one checked.
-func forOther(a store.App, version string) bool {
-	_, v := builtFor(a)
-	return v != "" && apps.CompareVersions(v, version) != 0
+// forOther reports whether a is a plugin built for another ATAK version,
+// or another product, than the one checked.
+func forOther(a store.App, product, version string) bool {
+	p, v := builtFor(a)
+	return v != "" && (apps.CompareVersions(v, version) != 0 || (p != "" && p != product))
+}
+
+// builtForText is what a plugin is built for, as "CIV 5.4.0".
+func builtForText(a store.App) string {
+	p, v := builtFor(a)
+	return strings.TrimSpace(strings.TrimPrefix(p, "ATAK-") + " " + v)
 }
 
 // takGovNewer reports whether tak.gov's p is newer than the installed a:
@@ -116,8 +138,14 @@ func (s *Server) installedSet() map[string]bool {
 	return have
 }
 
+// installedIn reports whether tak.gov's build is on the update server: by
+// its hash when tak.gov lists one (a MIL and a CIV build can share a
+// version), else by package and version.
 func installedIn(have map[string]bool, pkg, version, hash string) bool {
-	return have[pkg+"\x00"+version] || (hash != "" && have["sha\x00"+strings.ToLower(hash)])
+	if hash = strings.ToLower(strings.TrimSpace(hash)); len(hash) == 64 {
+		return have["sha\x00"+hash]
+	}
+	return have[pkg+"\x00"+version]
 }
 
 // checkPluginUpdates asks tak.gov for the plugin lists the installed APKs
@@ -126,7 +154,7 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 	link := s.Store.TakGov()
 	if link.RefreshToken == "" {
 		s.pluginUpd.mu.Lock()
-		s.pluginUpd.updates, s.pluginUpd.err, s.pluginUpd.checked = nil, "", time.Time{}
+		s.pluginUpd.updates, s.pluginUpd.lists, s.pluginUpd.err, s.pluginUpd.checked = nil, nil, "", time.Time{}
 		s.pluginUpd.mu.Unlock()
 		return nil
 	}
@@ -156,8 +184,8 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 		}
 		cur, ok := newest[t][a.Package]
 		better := !ok || a.VersionCode > cur.VersionCode || (a.VersionCode == cur.VersionCode && apps.CompareVersions(a.Version, cur.Version) > 0)
-		if ok && link.UpdateVersion != "" && forOther(a, v) != forOther(cur, v) {
-			better = !forOther(a, v)
+		if ok && link.UpdateVersion != "" && forOther(a, p, v) != forOther(cur, p, v) {
+			better = !forOther(a, p, v)
 		}
 		if better {
 			newest[t][a.Package] = a
@@ -166,7 +194,9 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 	have := s.installedSet()
 	var updates []pluginUpdate
 	var errs []string
+	var lists []checkedList
 	for t, installed := range newest {
+		cl := checkedList{Product: t.product, Version: t.version, Compared: len(installed), Failed: true}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -174,6 +204,7 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 		resp, err := s.takGovGet(s.takGovAPI() + "/software/v1/plugins?" + q.Encode())
 		if err != nil {
 			errs = append(errs, err.Error())
+			lists = append(lists, cl)
 			continue
 		}
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
@@ -184,13 +215,17 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 			}
 			json.Unmarshal(b, &e)
 			errs = append(errs, fmt.Sprintf("tak.gov (%s %s): %s", t.product, t.version, firstNonEmpty(e.Description, resp.Status)))
+			lists = append(lists, cl)
 			continue
 		}
 		list, err := decodeTakGovPlugins(b)
 		if err != nil {
 			errs = append(errs, "tak.gov sent a plugin list EdgeTAK can't read")
+			lists = append(lists, cl)
 			continue
 		}
+		cl.Listed, cl.Failed = len(list), false
+		lists = append(lists, cl)
 		best := map[string]takGovPlugin{} // tak.gov may list several versions
 		for _, p := range list {
 			a, ok := installed[p.Package]
@@ -199,7 +234,10 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 			}
 			// A plugin built for another ATAK version than the chosen one
 			// is offered tak.gov's build for it, unless that's installed.
-			other := link.UpdateVersion != "" && forOther(a, t.version) && !installedIn(have, p.Package, p.Version, p.APKHash)
+			if installedIn(have, p.Package, p.Version, p.APKHash) {
+				continue
+			}
+			other := link.UpdateVersion != "" && forOther(a, t.product, t.version)
 			if !other && !takGovNewer(p, a) {
 				continue
 			}
@@ -210,8 +248,8 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 		for pkg, p := range best {
 			a := installed[pkg]
 			var built string
-			if forOther(a, t.version) {
-				_, built = builtFor(a)
+			if forOther(a, t.product, t.version) {
+				built = builtForText(a)
 			}
 			updates = append(updates, pluginUpdate{Name: firstNonEmpty(p.Name, a.Name), Package: pkg, Installed: a.Version, BuiltFor: built,
 				AppID: a.SHA256, HasIcon: a.HasIcon, Version: p.Version, Product: t.product, ATAK: t.version, APKURL: p.APKURL, APKHash: p.APKHash, IconURL: p.IconURL})
@@ -224,7 +262,13 @@ func (s *Server) checkPluginUpdates(ctx context.Context) error {
 		return apps.CompareVersions(updates[i].ATAK, updates[j].ATAK) > 0
 	})
 	s.pluginUpd.mu.Lock()
-	s.pluginUpd.updates, s.pluginUpd.checked, s.pluginUpd.err = updates, time.Now(), strings.Join(errs, "; ")
+	sort.Slice(lists, func(i, j int) bool {
+		if lists[i].Version != lists[j].Version {
+			return apps.CompareVersions(lists[i].Version, lists[j].Version) > 0
+		}
+		return lists[i].Product < lists[j].Product
+	})
+	s.pluginUpd.updates, s.pluginUpd.lists, s.pluginUpd.checked, s.pluginUpd.err = updates, lists, time.Now(), strings.Join(errs, "; ")
 	s.pluginUpd.mu.Unlock()
 	if len(errs) > 0 {
 		s.Log.Warn("tak.gov plugin update check", "error", strings.Join(errs, "; "))
@@ -245,7 +289,11 @@ func (s *Server) pluginUpdatesView() map[string]any {
 			out = append(out, u)
 		}
 	}
-	v := map[string]any{"linked": link.RefreshToken != "", "updates": out, "checking": s.pluginUpd.running,
+	lists := s.pluginUpd.lists
+	if lists == nil {
+		lists = []checkedList{}
+	}
+	v := map[string]any{"linked": link.RefreshToken != "", "updates": out, "checking": s.pluginUpd.running, "lists": lists,
 		"product": firstNonEmpty(link.UpdateProduct, link.Product, "ATAK-CIV"), "product_version": link.UpdateVersion}
 	if !s.pluginUpd.checked.IsZero() {
 		v["checked"] = s.pluginUpd.checked

@@ -544,3 +544,4 @@ tr.medevac-open td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .medevac-icon span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #d32f2f; border: 2px solid #d32f2f; font-weight: 700; font-size: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 
 #plugin-upd-card .inline-form { margin-top: 10px; }
+.warn-text { color: var(--warn); }

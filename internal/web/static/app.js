@@ -838,12 +838,18 @@ function renderPluginUpdates() {
   const n = u.updates.length;
   $('#plugin-upd-state').innerHTML = u.checking ? '<span class="pill">checking</span>'
     : n ? `<span class="pill warn">${n === 1 ? '1 update' : `${n} updates`}</span>`
-    : u.checked && !u.error ? '<span class="pill ok">up to date</span>' : '';
+    : u.checked && !u.error && (u.lists || []).some((l) => l.listed) ? '<span class="pill ok">up to date</span>' : '';
   const parts = [];
   if (u.error) parts.push(`<span class="error">tak.gov check failed: ${esc(u.error)}</span>`);
   parts.push(n ? '<span>tak.gov has newer versions of these plugins. Update adds the new version to the update server, and devices get it from there.</span>'
     : "<span>The update server's plugins are compared with tak.gov once a day.</span>");
   parts.push(u.checked ? `<span>Last checked ${esc(new Date(u.checked).toLocaleString())}</span>` : '<span>Not checked yet</span>');
+  // What the check read, so a list tak.gov leaves empty (no MIL access, say) shows.
+  for (const l of (u.lists || []).filter((x) => !x.failed)) {
+    const what = `${l.product.replace('ATAK-', '')} ${l.product_version}`;
+    parts.push(l.listed ? `<br><span>Compared ${l.compared} of this server's APKs with tak.gov's list for ATAK ${esc(what)} (${l.listed} plugins).</span>`
+      : `<br><span class="warn-text">tak.gov lists no plugins for ATAK ${esc(what)} on this account.</span>`);
+  }
   $('#plugin-upd-text').innerHTML = parts.join(' ');
   $('#plugin-upd-wrap').hidden = !n;
   $('#plugin-upd-all').hidden = n < 2;
@@ -892,6 +898,7 @@ $('#plugin-upd-all').addEventListener('click', guard(async (e) => {
 $('#plugin-upd-form').addEventListener('change', guard(async () => {
   const f = $('#plugin-upd-form');
   f.version.disabled = f.product.disabled = true;
+  $('#plugin-upd-state').innerHTML = '<span class="pill">checking</span>';
   try {
     pluginUpd = await api('PUT', 'api/takgov/updates/settings', { product: f.product.value, product_version: f.version.value });
   } finally {

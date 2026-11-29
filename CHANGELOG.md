@@ -10,6 +10,19 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.19.0-rc.3 (2026-11-28)
+
+**Fixed:** checking plugin updates against ATAK MIL or GOV found nothing
+new for plugins built as CIV. A MIL or GOV build tak.gov lists is now
+offered when its file differs from the one on the update server (builds
+are matched by tak.gov's hash, since a CIV and a MIL build can share a
+version). The card also says what each check read, for example "Compared
+4 of this server's APKs with tak.gov's list for ATAK MIL 5.6.0 (23
+plugins)", or that tak.gov lists no plugins there for the linked account,
+and no longer says "up to date" after an empty list. A pre-release.
+
+Also in this pre-release: everything in rc.2 and rc.1 below.
+
 ## v1.19.0-rc.2 (2026-11-28)
 
 **Plugin updates from tak.gov.** With a tak.gov account linked (Data →

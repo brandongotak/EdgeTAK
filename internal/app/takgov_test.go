@@ -192,8 +192,13 @@ func TestTakGov(t *testing.T) {
 	if code, _ := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.9; drop"}); code != 400 {
 		t.Errorf("bad version = %d", code)
 	}
-	if _, v := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.9.0"}); v["product_version"] != "5.9.0" || len(v["updates"].([]any)) != 0 {
-		t.Errorf("for 5.9.0 = %v", v)
+	_, v = call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-MIL", "product_version": "5.9.0"})
+	if v["product_version"] != "5.9.0" || v["product"] != "ATAK-MIL" || len(v["updates"].([]any)) != 0 {
+		t.Errorf("for MIL 5.9.0 = %v", v)
+	}
+	// The card says what was read: here an empty list.
+	if l, _ := v["lists"].([]any); len(l) != 1 || l[0].(map[string]any)["product"] != "ATAK-MIL" || l[0].(map[string]any)["listed"] != 0.0 || l[0].(map[string]any)["compared"] != 1.0 {
+		t.Errorf("lists = %v", v["lists"])
 	}
 	if _, v := call("PUT", "/admin/api/takgov/updates/settings", map[string]any{"product": "ATAK-CIV", "product_version": "5.6.0"}); len(v["updates"].([]any)) != 1 {
 		t.Errorf("for 5.6.0 = %v", v)

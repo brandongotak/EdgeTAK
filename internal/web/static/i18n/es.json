@@ -2589,5 +2589,7 @@
  "Plugins updated": "Plugins actualizados",
  "Check against ATAK": "Comprobar con ATAK",
  "each plugin's own version": "la versión de cada plugin",
- "for ATAK {0}": "para ATAK {0}"
+ "for ATAK {0}": "para ATAK {0}",
+ "Compared {0} of this server's APKs with tak.gov's list for ATAK {1} ({2} plugins).": "Se compararon {0} APK de este servidor con la lista de tak.gov para ATAK {1} ({2} plugins).",
+ "tak.gov lists no plugins for ATAK {0} on this account.": "tak.gov no tiene plugins para ATAK {0} en esta cuenta."
 }
