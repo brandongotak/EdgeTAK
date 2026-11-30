@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -75,6 +76,23 @@ func TestAI(t *testing.T) {
 	}
 	if code, _ := call("PUT", "/admin/api/ai", map[string]any{"provider": "openai", "base_url": "http://x:11434/v1"}); code != 400 {
 		t.Errorf("openai without a model = %d", code)
+	}
+	// A local model needs llama.cpp and a model file first; the page sees
+	// what's missing, and a bad upload is refused.
+	if code, res := call("PUT", "/admin/api/ai", map[string]any{"provider": "local", "local": map[string]any{"model": "x.gguf"}}); code != 400 {
+		t.Errorf("local without llama.cpp = %d %v", code, res)
+	}
+	if code, res := call("PUT", "/admin/api/ai", map[string]any{"provider": "local", "local": map[string]any{"model": "x.gguf", "context": 1234}}); code != 400 {
+		t.Errorf("odd context = %d %v", code, res)
+	}
+	if code, res := call("GET", "/admin/api/ai/local", nil); code != 200 || res["status"] == nil || res["default_threads"] == nil {
+		t.Errorf("local status = %d %v", code, res)
+	}
+	if code, res := call("PUT", "/admin/api/ai/local/models/notes.gguf", "not a model"); code != 400 || !strings.Contains(fmt.Sprint(res["error"]), "GGUF") {
+		t.Errorf("non-GGUF upload = %d %v", code, res)
+	}
+	if code, _ := call("PUT", "/admin/api/ai/local/models/..%2Fescape.gguf", "GGUF"); code != 400 && code != 404 {
+		t.Errorf("path in a model name = %d", code)
 	}
 	code, v := call("PUT", "/admin/api/ai", map[string]any{"provider": "anthropic", "api_key": "sk-secret"})
 	if code != 200 || v["has_key"] != true || v["model"] != "claude-opus-5-5" {

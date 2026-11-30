@@ -15,6 +15,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/ai"
 	"github.com/brandongotak/EdgeTAK/internal/chatlog"
 	"github.com/brandongotak/EdgeTAK/internal/eventlog"
+	"github.com/brandongotak/EdgeTAK/internal/llamacpp"
 	"github.com/brandongotak/EdgeTAK/internal/router"
 	"github.com/brandongotak/EdgeTAK/internal/store"
 )
@@ -33,7 +34,20 @@ const (
 	aiBotTimeout      = 2 * time.Minute
 	aiRecentQuestions = 50
 	aiWebhookText     = 3000 // characters of a scheduled summary in a webhook
+
+	// aiProviderLocal is the model EdgeTAK runs itself with llama.cpp.
+	aiProviderLocal = "local"
+	// aiLocalSlower: a local model on a CPU gets this many times longer.
+	aiLocalSlower = 4
 )
+
+// aiWait is how long to wait for the model: longer for a local one.
+func (s *Server) aiWait(d time.Duration) time.Duration {
+	if s.Store.AI().Provider == aiProviderLocal {
+		return d * aiLocalSlower
+	}
+	return d
+}
 
 type aiState struct {
 	mu       sync.Mutex
@@ -73,6 +87,18 @@ func (s *Server) aiClient() (ai.Client, error) {
 	if set.Provider == "" {
 		return nil, errors.New("choose an AI provider on the AI page first")
 	}
+	if set.Provider == aiProviderLocal {
+		if s.LLM == nil {
+			return nil, errors.New("the local model isn't available")
+		}
+		base, key, ok := s.LLM.Endpoint()
+		if !ok {
+			return nil, errors.New(s.LLM.NotReady())
+		}
+		// A CPU can take many minutes over a long summary.
+		return ai.New(ai.Config{Provider: ai.ProviderOpenAI, APIKey: key, Model: set.Local.Model, BaseURL: base,
+			HTTP: &http.Client{Timeout: 30 * time.Minute}})
+	}
 	return ai.New(ai.Config{Provider: set.Provider, APIKey: set.APIKey, Model: set.Model, BaseURL: set.BaseURL, HTTP: s.AIHTTP})
 }
 
@@ -108,7 +134,7 @@ func (s *Server) aiView() map[string]any {
 	return map[string]any{"provider": set.Provider, "model": model, "base_url": set.BaseURL, "has_key": set.APIKey != "",
 		"summary_every_hours": set.SummaryEvery, "summary_last": set.SummaryLast, "bot": bot, "bot_uid": s.aiBotUID(),
 		"recent": recent, "summarizing": busy, "cot_history": s.CoTLog != nil && s.CoTLog.Enabled(), "chat_log": s.Chat != nil && s.Chat.Enabled(),
-		"default_model": ai.DefaultAnthropicModel}
+		"default_model": ai.DefaultAnthropicModel, "local": set.Local}
 }
 
 func (s *Server) aiRoutes(mux *http.ServeMux) {
@@ -123,7 +149,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 			jsonError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), s.aiWait(90*time.Second))
 		defer cancel()
 		res, err := c.Complete(ctx, ai.Request{System: "You check that a connection works.", Prompt: "Reply with the single word: ready", MaxTokens: 2000})
 		if err != nil {
@@ -167,11 +193,12 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 
 func (s *Server) aiSaveSettings(w http.ResponseWriter, r *http.Request, id *identity) {
 	var req struct {
-		Provider     string  `json:"provider"`
-		APIKey       *string `json:"api_key"` // nil keeps the saved key
-		Model        string  `json:"model"`
-		BaseURL      string  `json:"base_url"`
-		SummaryEvery int     `json:"summary_every_hours"`
+		Provider     string         `json:"provider"`
+		APIKey       *string        `json:"api_key"` // nil keeps the saved key
+		Model        string         `json:"model"`
+		BaseURL      string         `json:"base_url"`
+		SummaryEvery int            `json:"summary_every_hours"`
+		Local        *store.AILocal `json:"local"` // nil keeps the saved one
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
@@ -179,7 +206,7 @@ func (s *Server) aiSaveSettings(w http.ResponseWriter, r *http.Request, id *iden
 	}
 	req.Model, req.BaseURL = strings.TrimSpace(req.Model), strings.TrimSpace(req.BaseURL)
 	switch req.Provider {
-	case "", ai.ProviderAnthropic, ai.ProviderOpenAI:
+	case "", ai.ProviderAnthropic, ai.ProviderOpenAI, aiProviderLocal:
 	default:
 		jsonError(w, http.StatusBadRequest, "unknown provider")
 		return
@@ -201,6 +228,38 @@ func (s *Server) aiSaveSettings(w http.ResponseWriter, r *http.Request, id *iden
 		return
 	}
 	cur := s.Store.AI()
+	local := cur.Local
+	if req.Local != nil {
+		local = *req.Local
+		local.Model = strings.TrimSpace(local.Model)
+		if local.Threads < 0 || local.Threads > 256 {
+			jsonError(w, http.StatusBadRequest, "threads is 1 to 256, or automatic")
+			return
+		}
+		if !slices.Contains([]int{0, 2048, 4096, 8192, 16384, 32768}, local.Context) {
+			jsonError(w, http.StatusBadRequest, "the context is 2048, 4096, 8192, 16384 or 32768 tokens")
+			return
+		}
+	}
+	if req.Provider == aiProviderLocal {
+		if s.LLM == nil {
+			jsonError(w, http.StatusBadRequest, "the local model isn't available")
+			return
+		}
+		if ok, why := llamacpp.Supported(); !ok {
+			jsonError(w, http.StatusBadRequest, why)
+			return
+		}
+		if !s.LLM.Installed() {
+			jsonError(w, http.StatusBadRequest, "download llama.cpp first")
+			return
+		}
+		if !s.LLM.HasModel(local.Model) {
+			jsonError(w, http.StatusBadRequest, "choose a model (add one first)")
+			return
+		}
+		req.Model, req.BaseURL = "", ""
+	}
 	key := cur.APIKey
 	if req.APIKey != nil {
 		key = strings.TrimSpace(*req.APIKey)
@@ -216,7 +275,7 @@ func (s *Server) aiSaveSettings(w http.ResponseWriter, r *http.Request, id *iden
 		if a.SummaryEvery != req.SummaryEvery {
 			a.SummaryLast = time.Now().UTC() // the first scheduled one is a period from now
 		}
-		a.Provider, a.APIKey, a.Model, a.BaseURL, a.SummaryEvery = req.Provider, key, req.Model, req.BaseURL, req.SummaryEvery
+		a.Provider, a.APIKey, a.Model, a.BaseURL, a.SummaryEvery, a.Local = req.Provider, key, req.Model, req.BaseURL, req.SummaryEvery, local
 		if req.Provider == "" {
 			a.Bot.Enabled = false
 		}
@@ -227,6 +286,7 @@ func (s *Server) aiSaveSettings(w http.ResponseWriter, r *http.Request, id *iden
 	if req.Provider == "" && cur.Bot.Enabled {
 		s.Router.Broadcast(s.aiBotRemoveEvent())
 	}
+	s.aiLocalApply()
 	s.Log.Info("AI settings changed", "admin", id.Username, "provider", req.Provider, "model", req.Model)
 	writeJSON(w, http.StatusOK, s.aiView())
 }
@@ -276,6 +336,10 @@ func (s *Server) aiSaveBot(w http.ResponseWriter, r *http.Request, id *identity)
 
 // aiStart runs scheduled summaries and keeps the bot on devices' maps.
 func (s *Server) aiStart(ctx context.Context) {
+	if s.LLM != nil {
+		go s.LLM.Run(ctx)
+		s.aiLocalApply()
+	}
 	s.Router.OnJoin(func(c *router.Client) {
 		if ev := s.aiBotPresence(); ev != nil && s.aiBotFor(c) {
 			c.Send(ev)
@@ -312,7 +376,7 @@ func (s *Server) aiScheduledSummary(ctx context.Context, now time.Time) {
 		return
 	}
 	s.Store.UpdateAI(func(a *store.AISettings) { a.SummaryLast = now })
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	cctx, cancel := context.WithTimeout(ctx, s.aiWait(5*time.Minute))
 	defer cancel()
 	sum, err := s.aiSummarize(cctx, now.Add(-every), now, "schedule", "en")
 	if err != nil {
@@ -366,7 +430,7 @@ func (s *Server) aiSummarize(ctx context.Context, from, to time.Time, by, lang s
 		s.aiS.mu.Unlock()
 	}()
 	digest := s.aiDigest(from, to, lang)
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, s.aiWait(5*time.Minute))
 	defer cancel()
 	res, err := c.Complete(ctx, ai.Request{System: aiSummarySystem, Prompt: digest})
 	if err != nil {
@@ -398,6 +462,7 @@ func fmtPos(lat, lon float64) string {
 
 // aiDigest is the server's records for from..to, as text for the model.
 func (s *Server) aiDigest(from, to time.Time, lang string) string {
+	lim := s.aiDigestLimits()
 	var b strings.Builder
 	fmt.Fprintf(&b, "Server: %s. Period: %s to %s UTC (%s). Write the summary in %s.\n\n", s.Cfg.ServerName,
 		from.UTC().Format("2006-01-02 15:04"), to.UTC().Format("2006-01-02 15:04"), to.Sub(from).Round(time.Minute), firstNonEmpty(map[string]string{"es": "Spanish", "fr": "French", "de": "German", "it": "Italian"}[lang], "English"))
@@ -464,7 +529,7 @@ func (s *Server) aiDigest(from, to time.Time, lang string) string {
 	}
 
 	if s.CoTLog != nil && s.CoTLog.Enabled() {
-		events, total, _ := s.CoTLog.Find(eventlog.Query{Since: from, Until: to, Limit: 400}, false)
+		events, total, _ := s.CoTLog.Find(eventlog.Query{Since: from, Until: to, Limit: lim.events}, false)
 		fmt.Fprintf(&b, "\nMAP EVENTS (%d", total)
 		if total > len(events) {
 			fmt.Fprintf(&b, ", the newest %d", len(events))
@@ -523,7 +588,7 @@ func (s *Server) aiDigest(from, to time.Time, lang string) string {
 	}
 
 	if s.Chat != nil && s.Chat.Enabled() {
-		msgs, total := s.Chat.Find(chatlog.Query{Since: from, Until: to, Limit: 300})
+		msgs, total := s.Chat.Find(chatlog.Query{Since: from, Until: to, Limit: lim.chat})
 		fmt.Fprintf(&b, "\nCHAT (%d messages", total)
 		if total > len(msgs) {
 			fmt.Fprintf(&b, ", the newest %d", len(msgs))
@@ -536,7 +601,31 @@ func (s *Server) aiDigest(from, to time.Time, lang string) string {
 	} else {
 		b.WriteString("\nNote: the chat log is turned off on this server, so chat messages weren't recorded.\n")
 	}
-	return b.String()
+	out := b.String()
+	if lim.chars > 0 && len(out) > lim.chars {
+		cut := strings.LastIndexByte(out[:lim.chars], '\n')
+		if cut < 0 {
+			cut = lim.chars
+		}
+		out = out[:cut] + "\n(The records were cut here to fit the local model; some events and chat were left out.)\n"
+	}
+	return out
+}
+
+type digestLimits struct{ events, chat, chars int }
+
+// aiDigestLimits fits the records to the model: a local model's context
+// is small (a token is about three characters).
+func (s *Server) aiDigestLimits() digestLimits {
+	set := s.Store.AI()
+	if set.Provider != aiProviderLocal {
+		return digestLimits{events: 400, chat: 300}
+	}
+	ctx := set.Local.Context
+	if ctx <= 0 {
+		ctx = 8192
+	}
+	return digestLimits{events: 150, chat: 120, chars: max(2000, (ctx-2500)*3)}
 }
 
 // aiTypeName is a CoT type in words, for the model.

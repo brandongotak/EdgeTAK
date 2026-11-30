@@ -10,6 +10,39 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.20.0-rc.2 (2026-11-29)
+
+**A local model on this server.** Server → AI has a new provider, **Local
+model on this server**: EdgeTAK downloads llama.cpp's ready-made
+`llama-server` (about 20 MB, checked against its published checksum), keeps
+GGUF models you upload or download from a link (Hugging Face links work;
+three small models are suggested), and runs the one you choose on
+127.0.0.1 behind a random key. Nothing leaves the server. A warning on the
+page explains the cost first: the model takes about its file's size in
+memory while it's on and every CPU core but one while it answers, so
+EdgeTAK can slow down, and if memory runs out the system may stop the model
+or EdgeTAK. Each model shows whether it fits this server's memory, uploads
+and downloads keep 2 GB of disk free, turning it on asks for confirmation,
+and if llama.cpp keeps stopping EdgeTAK stops retrying and says why in plain
+words (for example `sudo apt install libgomp1`). Summaries are shortened to
+fit the model. llama.cpp's builds need 64-bit Linux with a recent glibc
+(Debian 13, Raspberry Pi OS 13 or Ubuntu 24.04 on ARM64; Debian 12 or newer
+on x64), Windows or macOS; not 32-bit Raspberry Pi OS or the Docker image.
+
+**Remember me.** The sign-in page has a **Remember me** box: that browser
+stays signed in for 30 days, even when EdgeTAK restarts or updates
+(sign-ins used to end with every restart). Only a hash of the cookie is
+saved. Signing out, changing your password, or an admin disabling or
+deleting the user ends remembered sign-ins.
+
+**Easier plugin list.** Data → Plugins shows one compact row per plugin or
+app with all its builds (versions, ATAK versions, total size); click a row
+for each build's details and buttons. Sort by name, upload date, number of
+builds or size, expand or collapse all, and the search bar stays in view as
+you scroll.
+
+A pre-release. Also in this pre-release: everything in rc.1 below.
+
 ## v1.20.0-rc.1 (2026-11-29)
 
 **AI.** Server → AI connects a language model: Claude (with an Anthropic

@@ -400,6 +400,7 @@ func (s *Server) cutOff(name string) {
 		}
 	}
 	s.account.mu.Unlock()
+	_ = s.Store.DeleteSessions(func(x store.Session) bool { return x.Username == name })
 	s.ldap.mu.Lock()
 	for k := range s.ldap.cache {
 		if strings.HasPrefix(k, strings.ToLower(name)+"\x00") {

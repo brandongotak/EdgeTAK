@@ -1235,8 +1235,8 @@ server with an OpenAI-style API** on your own network, such as Ollama
 (`http://<host>:11434/v1`), llama.cpp or LM Studio. Nothing is sent to a
 model until you choose one. With Claude, the records a summary or answer
 needs (callsigns, positions, chat, MEDEVAC requests) go to Anthropic; a local
-model keeps everything on your network but needs a computer with a GPU (a
-Raspberry Pi is too slow) and a model that can use tools (llama3.1, qwen2.5).
+model keeps everything on your network and works best on a computer with a
+GPU, with a model that can use tools (llama3.1, qwen2.5, qwen3).
 
 - **Situation summaries:** a plain-language summary of the last hour to 48
   hours for a shift handover or after-action review: devices connected and
@@ -1251,6 +1251,23 @@ Raspberry Pi is too slow) and a model that can use tools (llama3.1, qwen2.5).
   what the asking user's groups can see, and can't send messages to others
   or change anything. Choose which groups see it and a limit of questions
   per user an hour; the page lists recent questions and answers.
+- **Local model on this server:** EdgeTAK can run a GGUF model itself. It
+  downloads llama.cpp's ready-made `llama-server` (build b12774, about
+  20 MB, checked against its published SHA-256) into `<data>/llm`, keeps the
+  models you upload or download from a link (Hugging Face `…/resolve/main/…`
+  links work) and runs the one you choose on 127.0.0.1 behind a random key,
+  restarting it if it stops and giving up with a plain explanation after
+  repeated crashes. Space is checked first (2 GB always stays free).
+  **Be careful on small servers:** the model takes about its file's size in
+  memory for as long as it's on, and every CPU core but one while it answers
+  (EdgeTAK lowers its priority where the system allows), so EdgeTAK can slow
+  down, and if memory runs out the system may stop the model or EdgeTAK. Use
+  a 1–4B model (Q4, 1–3 GB), watch Health, and expect answers to take tens of
+  seconds to minutes on a Raspberry Pi; summaries are shortened to fit the
+  model's context. The builds need 64-bit Linux with glibc (Debian 13,
+  Raspberry Pi OS 13 or Ubuntu 24.04 on ARM64; Debian 12 or newer on x64),
+  Windows or macOS; not 32-bit Raspberry Pi OS or the Docker image. Debian
+  may need `sudo apt install libgomp1`.
 
 ### Install the console as an app
 

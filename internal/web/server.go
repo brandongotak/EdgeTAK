@@ -29,6 +29,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/frp"
 	"github.com/brandongotak/EdgeTAK/internal/health"
 	"github.com/brandongotak/EdgeTAK/internal/history"
+	"github.com/brandongotak/EdgeTAK/internal/llamacpp"
 	"github.com/brandongotak/EdgeTAK/internal/maps"
 	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 	"github.com/brandongotak/EdgeTAK/internal/mesh"
@@ -52,7 +53,8 @@ type Server struct {
 	Public     *publiccert.Provider // nil unless a public certificate is configured
 	History    *history.Recorder
 	CoTLog     *eventlog.Log
-	XMPP       *xmpp.Manager // Prosody, for XMPP chat
+	XMPP       *xmpp.Manager     // Prosody, for XMPP chat
+	LLM        *llamacpp.Manager // llama.cpp, for a local AI model
 	Chat       *chatlog.Log
 	Federation *federation.Manager
 	// PlainTCP turns the plain TCP streaming port on and off; nil when it
@@ -201,6 +203,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.takGovRoutes(mux)
 	s.pluginUpdateRoutes(mux)
 	s.aiRoutes(mux)
+	s.aiLocalRoutes(mux)
 	s.overlayRoutes(mux)
 	s.simRoutes(mux)
 	s.webhookRoutes(mux)
@@ -385,13 +388,7 @@ func (s *Server) identify(r *http.Request) *identity {
 		return s.fromUser(u)
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		s.sessMu.Lock()
-		sess, ok := s.sessions[c.Value]
-		if ok && time.Now().After(sess.expires) {
-			delete(s.sessions, c.Value)
-			ok = false
-		}
-		s.sessMu.Unlock()
+		sess, ok := s.lookupSession(&s.sessMu, s.sessions, c.Value, true)
 		// Cookie auth on state-changing requests needs the custom header,
 		// which cross-site pages cannot send without a CORS preflight.
 		if ok && (safeMethod(r.Method) || r.Header.Get(csrfHeader) != "") {

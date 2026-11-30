@@ -3363,32 +3363,114 @@ function renderApps(r) {
   renderAppRows();
 }
 
+// The list shows one compact row per package (all its builds, one per ATAK
+// version); clicking it opens the builds with their details and buttons.
+const appsOpen = new Set();
+const vcmp = (x, y) => String(x || '').localeCompare(String(y || ''), undefined, { numeric: true });
+const androidText = (sdk) => (sdk ? (ANDROID[sdk] ? ANDROID[sdk] + '+' : 'API ' + sdk) : '');
+
+function appForPill(a) {
+  const flavor = a.plugin_api ? a.plugin_api.split('.').pop() : '';
+  return a.is_plugin
+    ? (a.plugin_api ? `<span class="pill" title="A plugin built for ATAK ${esc(a.atak_version)}; runs on it and later versions">Plugin · ATAK ${esc(a.atak_version)}+${flavor && flavor !== a.atak_version ? ' ' + esc(flavor) : ''}</span>` : '<span class="pill">Plugin</span>')
+    : '<span class="pill">App</span>';
+}
+
+function appBuildRow(a) {
+  return `<tr class="app-build">
+    <td></td>
+    <td class="pkg-name">${a.description && a.description !== a.name ? `<div class="muted">${esc(a.description.length > 160 ? a.description.slice(0, 160) + '…' : a.description)}</div>` : ''}<div class="row-actions"><button class="small" data-kind-app="${esc(a.sha256)}" data-kind="${a.is_plugin ? 'app' : 'plugin'}" title="${a.is_plugin ? 'ATAK lists and installs it as a separate app, not a plugin' : 'ATAK lists it as a plugin'}">${a.is_plugin ? 'Treat as app' : 'Treat as plugin'}</button>
+      <button class="small" data-icon-app="${esc(a.sha256)}" title="Use your own icon (PNG, JPEG or WebP)">Change icon</button>
+      <a class="button small" href="api/apps/${esc(a.sha256)}/apk">Download</a>
+      <button class="small danger" data-del-app="${esc(a.sha256)}" data-name="${esc(a.name)} ${esc(a.version)}">Delete</button></div></td>
+    <td>${esc(a.version || String(a.version_code))}</td>
+    <td>${appForPill(a)}${a.kind ? '<div class="muted">set by you</div>' : ''}</td>
+    <td>${esc(androidText(a.min_sdk))}</td>
+    <td>${bytes(a.size)}</td>
+    <td>${esc(date(a.uploaded))}<div class="muted">${esc(a.uploader)}</div></td></tr>`;
+}
+
 function renderAppRows() {
   const q = $('#apk-filter').value.trim().toLowerCase();
   const kind = $('#apk-kind').value;
   const atak = $('#apk-atak').value;
+  const sort = $('#apk-sort').value;
   const list = appsList.filter((a) => (!q || `${a.name} ${a.package} ${a.description || ''} ${a.version || ''}`.toLowerCase().includes(q))
     && (!kind || (kind === 'plugin') === !!a.is_plugin)
     && (!atak || (a.is_plugin && a.atak_version === atak)));
-  $('#apk-count').textContent = list.length === appsList.length ? '' : `${list.length} of ${appsList.length} shown`;
+  const byPkg = new Map();
+  for (const a of list) {
+    if (!byPkg.has(a.package)) byPkg.set(a.package, []);
+    byPkg.get(a.package).push(a);
+  }
+  const groups = [...byPkg.values()].map((builds) => {
+    builds.sort((x, y) => vcmp(y.atak_version, x.atak_version) || (y.version_code || 0) - (x.version_code || 0));
+    return {
+      pkg: builds[0].package, builds, first: builds[0], name: builds[0].name || builds[0].package,
+      uploaded: builds.reduce((m, b) => (b.uploaded > m ? b.uploaded : m), ''),
+      size: builds.reduce((n, b) => n + (b.size || 0), 0),
+    };
+  });
+  groups.sort(sort === 'new' ? (x, y) => y.uploaded.localeCompare(x.uploaded)
+    : sort === 'size' ? (x, y) => y.size - x.size
+    : sort === 'builds' ? (x, y) => y.builds.length - x.builds.length || x.name.localeCompare(y.name)
+    : (x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }));
+  const pkgs = new Set(appsList.map((a) => a.package)).size;
+  $('#apk-count').textContent = list.length === appsList.length
+    ? (pkgs !== appsList.length ? `${pkgs} plugins and apps, ${appsList.length} builds` : '')
+    : `${groups.length} of ${pkgs} shown`;
+  $('#apk-expand').hidden = !groups.some((g) => !appsOpen.has(g.pkg));
+  $('#apk-collapse').hidden = !groups.some((g) => appsOpen.has(g.pkg));
   $('#apk-table tbody').innerHTML = !appsList.length ? emptyRow(7, 'No plugins or apps yet')
-    : !list.length ? emptyRow(7, 'Nothing matches the filter') : list.map((a) => {
-    const flavor = a.plugin_api ? a.plugin_api.split('.').pop() : '';
-    return `<tr>
-    <td><img class="app-icon" src="api/apps/${esc(a.sha256)}/icon" alt=""></td>
-    <td><div><strong>${esc(a.name)}</strong><div class="muted mono">${esc(a.package)}</div>${a.description && a.description !== a.name ? `<div class="muted">${esc(a.description.length > 120 ? a.description.slice(0, 120) + "…" : a.description)}</div>` : ''}<div class="row-actions"><button class="small" data-kind-app="${esc(a.sha256)}" data-kind="${a.is_plugin ? 'app' : 'plugin'}" title="${a.is_plugin ? 'ATAK lists and installs it as a separate app, not a plugin' : 'ATAK lists it as a plugin'}">${a.is_plugin ? 'Treat as app' : 'Treat as plugin'}</button>
-      <button class="small" data-icon-app="${esc(a.sha256)}" title="Use your own icon (PNG, JPEG or WebP)">Change icon</button>
-      <a class="button small" href="api/apps/${esc(a.sha256)}/apk">Download</a>
-      <button class="small danger" data-del-app="${esc(a.sha256)}" data-name="${esc(a.name)} ${esc(a.version)}">Delete</button></div></div></td>
-    <td>${esc(a.version || String(a.version_code))}</td>
-    <td>${a.is_plugin
-      ? (a.plugin_api ? `<span class="pill" title="A plugin built for ATAK ${esc(a.atak_version)}; runs on it and later versions">Plugin · ATAK ${esc(a.atak_version)}+${flavor && flavor !== a.atak_version ? ' ' + esc(flavor) : ''}</span>` : '<span class="pill">Plugin</span>')
-      : '<span class="pill">App</span>'}${a.kind ? '<div class="muted">set by you</div>' : ''}</td>
-    <td>${a.min_sdk ? esc(ANDROID[a.min_sdk] ? ANDROID[a.min_sdk] + '+' : 'API ' + a.min_sdk) : ''}</td>
-    <td>${bytes(a.size)}</td>
-    <td>${esc(date(a.uploaded))}<div class="muted">${esc(a.uploader)}</div></td></tr>`;
-  }).join('');
+    : !groups.length ? emptyRow(7, 'Nothing matches the filter') : groups.map((g) => {
+      const open = appsOpen.has(g.pkg);
+      const a = g.first;
+      const one = g.builds.length === 1;
+      const vers = [...new Set(g.builds.map((b) => b.version || String(b.version_code)))];
+      const fors = [...new Set(g.builds.map((b) => (b.is_plugin && b.atak_version ? b.atak_version : '')).filter(Boolean))];
+      const sdks = g.builds.map((b) => b.min_sdk).filter(Boolean);
+      return `<tr class="app-group${open ? ' open' : ''}" data-app-pkg="${esc(g.pkg)}" tabindex="0" aria-expanded="${open}">
+      <td><div class="app-group-icon"><span class="caret" aria-hidden="true">▸</span><img class="app-icon" src="api/apps/${esc(a.sha256)}/icon" alt="" loading="lazy"></div></td>
+      <td class="pkg-name"><strong>${esc(g.name)}</strong><div class="muted mono">${esc(g.pkg)}</div></td>
+      <td>${vers.length === 1 ? esc(vers[0]) : `<span class="muted">${g.builds.length} builds</span>`}</td>
+      <td>${one || !fors.length ? appForPill(a) : `<span class="pill" title="Builds for these ATAK versions">ATAK ${fors.map(esc).join(' · ')}</span>`}</td>
+      <td>${esc(androidText(sdks.length ? Math.min(...sdks) : 0))}</td>
+      <td>${bytes(g.size)}</td>
+      <td>${esc(date(g.uploaded))}</td></tr>${open ? g.builds.map(appBuildRow).join('') : ''}`;
+    }).join('');
 }
+
+function toggleAppGroup(row) {
+  const pkg = row.dataset.appPkg;
+  if (appsOpen.has(pkg)) appsOpen.delete(pkg); else appsOpen.add(pkg);
+  renderAppRows();
+  $(`#apk-table tr[data-app-pkg="${CSS.escape(pkg)}"]`)?.focus({ preventScroll: true });
+}
+
+$('#apk-table').addEventListener('click', (e) => {
+  const row = e.target.closest('tr.app-group');
+  if (row) toggleAppGroup(row);
+});
+$('#apk-table').addEventListener('keydown', (e) => {
+  if (e.target.matches?.('tr.app-group') && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    toggleAppGroup(e.target);
+  }
+});
+$('#apk-expand').addEventListener('click', () => {
+  for (const r of document.querySelectorAll('#apk-table tr.app-group')) appsOpen.add(r.dataset.appPkg);
+  renderAppRows();
+});
+$('#apk-collapse').addEventListener('click', () => {
+  appsOpen.clear();
+  renderAppRows();
+});
+$('#apk-sort').value = prefs.get('apk.sort', 'name');
+if (!$('#apk-sort').value) $('#apk-sort').value = 'name';
+$('#apk-sort').addEventListener('change', () => {
+  prefs.set('apk.sort', $('#apk-sort').value);
+  renderAppRows();
+});
 
 $('#apk-filter').addEventListener('input', renderAppRows);
 $('#apk-kind').addEventListener('change', renderAppRows);
@@ -7049,8 +7131,9 @@ async function loadAI() {
   f.base_url.value = v.base_url || '';
   f.api_key.value = '';
   f.api_key.placeholder = v.has_key ? 'saved (leave empty to keep it)' : '';
+  aiLocalSaved = v.local || {};
   aiProviderFields();
-  $('#ai-state').innerHTML = v.provider ? `<span class="pill ok">${v.provider === 'anthropic' ? 'Claude' : 'local model'}</span>` : '<span class="pill">off</span>';
+  $('#ai-state').innerHTML = v.provider ? `<span class="pill ok">${v.provider === 'anthropic' ? 'Claude' : v.provider === 'local' ? 'on this server' : 'local model'}</span>` : '<span class="pill">off</span>';
   $('#ai-summary-card').hidden = $('#ai-bot-card').hidden = !v.provider;
   $('#ai-sources').innerHTML = [v.cot_history ? 'CoT history is on.' : 'CoT history is off: map events and movements are left out.',
     v.chat_log ? 'The chat log is on.' : 'The chat log is off: chat is left out.'].map((x) => `<span>${x}</span>`).join(' ');
@@ -7077,8 +7160,174 @@ function aiProviderFields() {
   for (const el of document.querySelectorAll('#ai-form .ai-any')) el.hidden = !p;
   for (const el of document.querySelectorAll('#ai-form .ai-openai')) el.hidden = p !== 'openai';
   for (const el of document.querySelectorAll('#ai-form .ai-anthropic')) el.hidden = p !== 'anthropic';
+  for (const el of document.querySelectorAll('#ai-form .ai-any')) if (p === 'local') el.hidden = true;
+  $('#ai-local').hidden = p !== 'local';
   $('#ai-form').model.placeholder = p === 'openai' ? 'llama3.1:8b' : 'claude-opus-5-5';
+  if (p === 'local') loadAILocal().catch((ex) => toast(ex.message));
+  else clearTimeout(aiLocalTimer);
 }
+
+// ---- a local model (llama.cpp on this server) ----
+
+let aiLocalSaved = {};
+let aiLocal = null;
+let aiLocalTimer = null;
+let aiLocalPicked = false; // the admin changed the model, threads or context
+
+async function loadAILocal() {
+  renderAILocal(await api('GET', 'api/ai/local'));
+}
+
+function gb(n) { return `${(n / 2 ** 30).toFixed(1)} GB`; }
+
+// aiFit says how a model of size bytes fits this server's memory.
+function aiFit(size, name) {
+  const total = aiLocal?.mem_total;
+  if (!total) return null;
+  const need = size * 1.2 + 0.5 * 2 ** 30; // the file, its working memory and the context
+  let free = total - (aiLocal.mem_used || 0);
+  if (aiLocal.status.running && aiLocal.status.model === name) free += need; // its memory is in use already
+  if (need > free) return { level: 'bad', text: `needs about ${gb(need)}; only ${gb(free)} of memory is free` };
+  if (need > total * 0.5) return { level: 'warn', text: `needs about ${gb(need)} of the server's ${gb(total)}` };
+  return { level: 'ok', text: `needs about ${gb(need)}` };
+}
+
+function renderAILocal(v) {
+  aiLocal = v;
+  const st = v.status;
+  const f = $('#ai-form');
+  $('#ai-local-unsupported').hidden = st.supported;
+  $('#ai-local-unsupported').textContent = st.unsupported || '';
+  const dl = st.download;
+  const llamaDl = dl && dl.what === 'llama.cpp';
+  $('#ai-llama-row').hidden = !st.supported;
+  $('#ai-llama-state').innerHTML = st.installed ? `<span class="pill ok">llama.cpp ${esc(st.build)}</span>`
+    : llamaDl ? `<span class="pill">downloading llama.cpp…</span>` : `<span class="pill warn">llama.cpp isn't downloaded</span> <span class="muted">(about 20 MB from github.com/ggml-org/llama.cpp, checked against its published checksum)</span>`;
+  $('#ai-llama-install').hidden = st.installed || !!dl;
+  $('#ai-local-mem').textContent = v.mem_total
+    ? `This server has ${gb(v.mem_total)} of memory (${gb(v.mem_total - v.mem_used)} free) and ${st.cpus} CPU cores.`
+    : `This server has ${st.cpus} CPU cores.`;
+  // Models.
+  const cur = f.local_model.value || aiLocalSaved.model || '';
+  f.local_model.innerHTML = st.models.length ? st.models.map((m) => `<option value="${esc(m.name)}" data-no-i18n>${esc(m.name)}</option>`).join('')
+    : '<option value="">(add a model first)</option>';
+  f.local_model.value = st.models.some((m) => m.name === cur) ? cur : (st.models[0]?.name || '');
+  $('#ai-local-models tbody').innerHTML = st.models.length ? st.models.map((m) => {
+    const fit = aiFit(m.size, m.name);
+    const using = aiState?.provider === 'local' && aiLocalSaved.model === m.name;
+    return `<tr><td data-no-i18n>${esc(m.name)}${using ? ' <span class="pill ok">in use</span>' : ''}</td>
+      <td>${gb(m.size)}${fit ? ` <span class="pill ${fit.level === 'ok' ? '' : fit.level === 'warn' ? 'warn' : 'bad'}" title="${esc(fit.text)}">${fit.level === 'ok' ? 'fits' : fit.level === 'warn' ? 'large for this server' : 'too big'}</span>` : ''}</td>
+      <td class="actions"><button type="button" class="small danger" data-ai-model-del="${esc(m.name)}">Delete</button></td></tr>`;
+  }).join('') : '<tr><td colspan="3" class="muted">No models yet: upload a GGUF file or download one from a link</td></tr>';
+  // Download progress.
+  $('#ai-local-progress').hidden = !dl;
+  if (dl) {
+    $('#ai-local-progress progress').value = dl.total > 0 ? dl.done / dl.total : 0;
+    if (!(dl.total > 0)) $('#ai-local-progress progress').removeAttribute('value');
+    $('#ai-local-progress span').textContent = `${dl.what}: ${gb(dl.done)}${dl.total > 0 ? ` of ${gb(dl.total)}` : ''}`;
+  }
+  $('#ai-local-dlerr').hidden = !st.download_error;
+  $('#ai-local-dlerr').textContent = st.download_error || '';
+  $('#ai-model-dl').disabled = !!dl;
+  // Threads and context.
+  if (!aiLocalPicked) {
+    const def = v.default_threads;
+    f.threads.innerHTML = `<option value="0">automatic (${def})</option>` + Array.from({ length: st.cpus }, (_, i) => i + 1).map((n) => `<option value="${n}">${n}${n === st.cpus ? ' (all: EdgeTAK gets none to itself)' : ''}</option>`).join('');
+    f.threads.value = String(aiLocalSaved.threads || 0);
+    f.context.value = String(aiLocalSaved.context || 8192);
+  }
+  // The server.
+  let run = '';
+  if (aiState?.provider === 'local') {
+    if (st.ready) run = `<span class="pill ok">ready</span> <span class="muted" data-no-i18n>${esc(st.model)}</span>`;
+    else if (st.running) run = `<span class="pill">loading the model…</span> <span class="muted">this can take a few minutes on a slow disk</span>`;
+    else if (st.problem) run = `<span class="pill bad">not running</span> <span class="error">${esc(st.problem)}</span>`;
+    else run = '<span class="pill">starting…</span>';
+  }
+  $('#ai-local-run').innerHTML = run;
+  $('#ai-local-retry').hidden = !st.problem || aiState?.provider !== 'local';
+  $('#ai-local-logbox').hidden = !st.log.length;
+  $('#ai-local-log').textContent = st.log.join('\n');
+  // Poll while something is happening.
+  clearTimeout(aiLocalTimer);
+  const busy = dl || (aiState?.provider === 'local' && !st.ready && !st.gave_up);
+  if (busy && !$('#tab-ai').hidden) aiLocalTimer = setTimeout(() => loadAILocal().catch(() => {}), 2000);
+}
+
+for (const n of ['local_model', 'threads', 'context']) $('#ai-form')[n].addEventListener('change', () => { aiLocalPicked = true; });
+
+$('#ai-llama-install').addEventListener('click', guard(async () => {
+  renderAILocal(await api('POST', 'api/ai/local/install'));
+}));
+
+$('#ai-local-retry').addEventListener('click', guard(async () => {
+  renderAILocal(await api('POST', 'api/ai/local/retry'));
+}));
+
+$('#ai-dl-cancel').addEventListener('click', guard(async () => {
+  renderAILocal(await api('DELETE', 'api/ai/local/download'));
+}));
+
+$('#ai-model-dl').addEventListener('click', guard(async () => {
+  const url = $('#ai-model-url').value.trim();
+  if (!url) throw new Error('Paste a link to a .gguf file first');
+  renderAILocal(await api('POST', 'api/ai/local/models/download', { url }));
+  $('#ai-model-url').value = '';
+}));
+
+$('#ai-local').addEventListener('click', (e) => {
+  if (e.target.dataset.aiPreset) {
+    $('#ai-model-url').value = e.target.dataset.aiPreset;
+    $('#ai-model-url').focus();
+  }
+});
+
+$('#ai-local-models').addEventListener('click', guard(async (e) => {
+  const name = e.target.dataset.aiModelDel;
+  if (!name || !confirm(`Delete the model ${name}?`)) return;
+  renderAILocal(await api('DELETE', `api/ai/local/models/${encodeURIComponent(name)}`));
+}));
+
+// Upload: the file is the request body, with progress (models are gigabytes).
+$('#ai-model-upload').addEventListener('click', guard(async () => {
+  const file = $('#ai-model-file').files[0];
+  if (!file) throw new Error('Choose a .gguf file first');
+  if (!/\.gguf$/i.test(file.name)) throw new Error('A model file ends in .gguf');
+  const name = file.name.replace(/[^A-Za-z0-9._+-]/g, '_').replace(/^[^A-Za-z0-9]+/, '');
+  const btn = $('#ai-model-upload');
+  btn.disabled = true;
+  $('#ai-local-progress').hidden = false;
+  const bar = $('#ai-local-progress progress');
+  const label = $('#ai-local-progress span');
+  try {
+    const v = await new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', `api/ai/local/models/${encodeURIComponent(name)}`);
+      x.setRequestHeader('X-EdgeTAK', '1');
+      x.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        bar.value = ev.loaded / ev.total;
+        label.textContent = `${name}: ${gb(ev.loaded)} of ${gb(ev.total)}`;
+      };
+      x.onload = () => {
+        let body = {};
+        try { body = JSON.parse(x.responseText); } catch { /* not JSON */ }
+        if (x.status >= 200 && x.status < 300) resolve(body);
+        else reject(new Error(body.error || `HTTP ${x.status}`));
+      };
+      x.onerror = () => reject(new Error('The upload failed'));
+      $('#ai-dl-cancel').onclick = () => { x.abort(); reject(new Error('Upload cancelled')); };
+      x.send(file);
+    });
+    $('#ai-model-file').value = '';
+    toast(`${name} added`);
+    renderAILocal(v);
+  } finally {
+    btn.disabled = false;
+    $('#ai-dl-cancel').onclick = null;
+    loadAILocal().catch(() => {});
+  }
+}));
 
 function renderAISummaries(list) {
   $('#ai-summary-list').innerHTML = list.map((m, i) => `<details class="ai-summary"${i === 0 ? ' open' : ''}>
@@ -7096,8 +7345,17 @@ $('#ai-form').addEventListener('submit', guard(async (e) => {
   const f = e.target;
   const body = { provider: f.provider.value, model: f.model.value.trim(), base_url: f.base_url.value.trim(), summary_every_hours: +$('#ai-schedule-form').every.value };
   if (f.api_key.value.trim()) body.api_key = f.api_key.value.trim();
+  if (body.provider === 'local') {
+    body.local = { model: f.local_model.value, threads: +f.threads.value, context: +f.context.value };
+    const m = aiLocal?.status.models.find((x) => x.name === body.local.model);
+    const fit = m && aiFit(m.size, m.name);
+    const first = aiState?.provider !== 'local';
+    if (fit?.level === 'bad' && !confirm(`${body.local.model} ${fit.text}. Running it may make the server swap or stop EdgeTAK. Turn it on anyway?`)) return;
+    if (first && fit?.level !== 'bad' && !confirm('Run this model on this server? It uses a lot of memory and CPU while it is on, and EdgeTAK may react more slowly. Watch Health afterwards, and turn it off if the server struggles.')) return;
+  }
   await api('PUT', 'api/ai', body);
   toast('AI settings saved');
+  aiLocalPicked = false;
   loadAI();
 }));
 

@@ -139,6 +139,17 @@ tr.warn-row td { background: color-mix(in srgb, var(--warn, #F29900) 8%, transpa
 .code-block { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; overflow-x: auto; font-size: 13px; white-space: pre; }
 .code-big { font-size: 22px; font-weight: 700; letter-spacing: 2px; padding: 4px 12px; border: 1px dashed var(--line); border-radius: var(--radius); }
 .app-icon { width: 36px; height: 36px; border-radius: 8px; display: block; }
+#apk-filters { position: sticky; top: var(--topbar-h, 54px); z-index: 5; background: var(--panel); padding: 8px 0; margin: -8px 0 4px; }
+#apk-table tr.app-group { cursor: pointer; }
+#apk-table tr.app-group td { padding-top: 6px; padding-bottom: 6px; }
+#apk-table tr.app-group .app-icon { width: 28px; height: 28px; border-radius: 6px; }
+#apk-table tr.app-group.open { background: var(--panel-2); }
+#apk-table tr.app-group:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#apk-table tr.app-build td { border-bottom-style: dashed; }
+#apk-table tr.app-build .row-actions { margin-top: 4px; }
+.app-group-icon { display: flex; align-items: center; gap: 6px; }
+.app-group-icon .caret { color: var(--muted); font-size: 11px; transition: transform .15s; }
+tr.app-group.open .caret { transform: rotate(90deg); }
 .hillshade-tiles { mix-blend-mode: multiply; }
 .radar-age { background: var(--panel); color: var(--text); padding: 2px 8px; border-radius: 4px; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .leaflet-container { background: var(--panel-2); font: inherit; }
@@ -548,3 +559,11 @@ tr.medevac-open td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .ai-summary { border: 1px solid var(--border, #8884); border-radius: 8px; padding: 8px 12px; width: 100%; box-sizing: border-box; }
 .ai-summary summary { cursor: pointer; }
 .ai-summary .chat-text { margin: 8px 0; }
+
+/* AI: a local model */
+.warn-box { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.warn-box ul { margin: 6px 0 0; padding-left: 18px; }
+.warn-box li { margin: 3px 0; }
+button.linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+#ai-local .grow { flex: 1; min-width: 12em; }
+#ai-local-progress progress { width: min(320px, 100%); }

@@ -25,6 +25,9 @@ import (
 const (
 	accountCookie = "edgetak_account"
 	accountTTL    = 12 * time.Hour
+	// rememberTTL is how long a "Remember me" sign-in lasts. Those sessions
+	// are also saved (as hashes) so a restart or update keeps them.
+	rememberTTL = 30 * 24 * time.Hour
 )
 
 type accountState struct {
@@ -110,13 +113,7 @@ func (s *Server) accountAuth(h func(w http.ResponseWriter, r *http.Request, u *s
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first"})
 			return
 		}
-		s.account.mu.Lock()
-		sess, ok := s.account.sessions[c.Value]
-		if ok && time.Now().After(sess.expires) {
-			delete(s.account.sessions, c.Value)
-			ok = false
-		}
-		s.account.mu.Unlock()
+		sess, ok := s.lookupSession(&s.account.mu, s.account.sessions, c.Value, false)
 		u, exists := s.Store.User(sess.username)
 		if !ok || !exists || u.Disabled {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first"})
@@ -134,7 +131,10 @@ func (s *Server) accountAuth(h func(w http.ResponseWriter, r *http.Request, u *s
 // the account page). Every user gets an account session; administrators
 // also get an admin console session.
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Username, Password, Code string }
+	var req struct {
+		Username, Password, Code string
+		Remember                 bool
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
 		return
@@ -163,34 +163,17 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.account.limiter.refund(ip)
-	now := time.Now()
-	token := randomToken(32)
-	s.account.mu.Lock()
-	for k, v := range s.account.sessions {
-		if now.After(v.expires) {
-			delete(s.account.sessions, k)
-		}
+	ttl := accountTTL
+	if req.Remember {
+		ttl = rememberTTL
 	}
-	s.account.sessions[token] = session{username: u.Username, expires: now.Add(accountTTL)}
-	s.account.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{
-		Name: accountCookie, Value: token, Path: "/account", HttpOnly: true, Secure: r.TLS != nil,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(accountTTL.Seconds()),
-	})
+	s.startSession(w, r, &s.account.mu, s.account.sessions, accountCookie, "/account", u.Username, false, ttl, req.Remember)
 	if u.Admin {
-		token := randomToken(32)
-		s.sessMu.Lock()
-		for k, v := range s.sessions {
-			if now.After(v.expires) {
-				delete(s.sessions, k)
-			}
+		ttl := sessionTTL
+		if req.Remember {
+			ttl = rememberTTL
 		}
-		s.sessions[token] = session{username: u.Username, expires: now.Add(sessionTTL)}
-		s.sessMu.Unlock()
-		http.SetCookie(w, &http.Cookie{
-			Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
-			SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds()),
-		})
+		s.startSession(w, r, &s.sessMu, s.sessions, sessionCookie, "/", u.Username, true, ttl, req.Remember)
 	}
 	s.Log.Info("sign-in", "user", u.Username, "admin", u.Admin, "remote", r.RemoteAddr)
 	what := "Signed in"
@@ -203,15 +186,21 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 
 // signOut ends both the account and the admin console session.
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	gone := map[string]bool{}
 	if c, err := r.Cookie(accountCookie); err == nil {
 		s.account.mu.Lock()
 		delete(s.account.sessions, c.Value)
 		s.account.mu.Unlock()
+		gone[hashCode(c.Value)] = true
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.sessMu.Lock()
 		delete(s.sessions, c.Value)
 		s.sessMu.Unlock()
+		gone[hashCode(c.Value)] = true
+	}
+	if len(gone) > 0 {
+		_ = s.Store.DeleteSessions(func(x store.Session) bool { return gone[x.Hash] })
 	}
 	http.SetCookie(w, &http.Cookie{Name: accountCookie, Value: "", Path: "/account", MaxAge: -1})
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
@@ -291,6 +280,10 @@ func (s *Server) accountPassword(w http.ResponseWriter, r *http.Request, u *stor
 		}
 	}
 	s.sessMu.Unlock()
+	keep := hashCode(token)
+	_ = s.Store.DeleteSessions(func(x store.Session) bool {
+		return x.Username == u.Username && (x.Admin || x.Hash != keep)
+	})
 	s.Log.Info("user changed their password", "user", u.Username, "remote", r.RemoteAddr)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -320,4 +313,51 @@ func (s *Server) accountRevoke(w http.ResponseWriter, r *http.Request, u *store.
 	}
 	s.Log.Info("user revoked their certificate", "user", u.Username, "serial", serial)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// startSession signs a browser in: a random cookie, remembered in memory
+// and, for "Remember me", saved as a hash so it outlives a restart.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, mu *sync.Mutex, sessions map[string]session,
+	cookie, path, username string, admin bool, ttl time.Duration, remember bool) {
+	now := time.Now()
+	token := randomToken(32)
+	mu.Lock()
+	for k, v := range sessions {
+		if now.After(v.expires) {
+			delete(sessions, k)
+		}
+	}
+	sessions[token] = session{username: username, expires: now.Add(ttl)}
+	mu.Unlock()
+	if remember {
+		if err := s.Store.AddSession(store.Session{Hash: hashCode(token), Username: username, Admin: admin, Expires: now.Add(ttl)}); err != nil {
+			s.Log.Warn("could not save the remembered sign-in", "err", err)
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: cookie, Value: token, Path: path, HttpOnly: true, Secure: r.TLS != nil,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds()),
+	})
+}
+
+// lookupSession finds a live session by its cookie, falling back to the
+// saved "Remember me" sign-ins (after a restart).
+func (s *Server) lookupSession(mu *sync.Mutex, sessions map[string]session, token string, admin bool) (session, bool) {
+	now := time.Now()
+	mu.Lock()
+	defer mu.Unlock()
+	sess, ok := sessions[token]
+	if ok && now.After(sess.expires) {
+		delete(sessions, token)
+		return session{}, false
+	}
+	if ok {
+		return sess, true
+	}
+	if saved, found := s.Store.SessionByHash(hashCode(token), admin); found {
+		sess = session{username: saved.Username, expires: saved.Expires}
+		sessions[token] = sess
+		return sess, true
+	}
+	return session{}, false
 }

@@ -152,7 +152,7 @@ func (s *Server) aiBotAnswer(src *router.Client, uid, callsign, question string)
 			history = slices.Clone(cv.msgs)
 		}
 		s.aiS.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), aiBotTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), s.aiWait(aiBotTimeout))
 		cs := s.aiBotCallsign(s.Store.AI().Bot)
 		res, err = c.Complete(ctx, ai.Request{System: fmt.Sprintf(aiBotSystem, cs), History: history,
 			Prompt: s.aiBotContext(src) + "\n\n" + question, Tools: s.aiBotTools(src), MaxTokens: 4000})

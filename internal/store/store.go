@@ -257,6 +257,10 @@ type db struct {
 	AI          AISettings  `json:"ai"`
 	AISummaries []AISummary `json:"ai_summaries,omitempty"` // newest last, the last maxAISummaries
 
+	// Sessions are the "remember me" sign-ins, kept so they survive a
+	// restart. Only a hash of each cookie is stored.
+	Sessions []Session `json:"sessions,omitempty"`
+
 	// PlainTCPOff turns off the plain TCP streaming port (8087), which is
 	// on by default; PlainTCPOn turns it on where the configuration has no
 	// tcp_addr (installed with --no-plaintext).
@@ -3433,15 +3437,24 @@ func (s *Store) SetFRPEnabled(on bool) error {
 // AISettings is the language model EdgeTAK uses for situation summaries
 // and the chat bot.
 type AISettings struct {
-	Provider string `json:"provider,omitempty"` // "" (off), "anthropic" or "openai"
+	Provider string `json:"provider,omitempty"` // "" (off), "anthropic", "openai" or "local"
 	APIKey   string `json:"api_key,omitempty"`  // secret
 	Model    string `json:"model,omitempty"`
 	BaseURL  string `json:"base_url,omitempty"` // OpenAI-style servers
+
+	Local AILocal `json:"local"` // the model EdgeTAK runs itself (llama.cpp)
 
 	SummaryEvery int       `json:"summary_every_hours,omitempty"` // scheduled summaries to webhooks; 0 = off
 	SummaryLast  time.Time `json:"summary_last,omitzero"`
 
 	Bot AIBot `json:"bot"`
+}
+
+// AILocal is the GGUF model EdgeTAK serves with llama.cpp.
+type AILocal struct {
+	Model   string `json:"model,omitempty"`   // file name in <data>/llm/models
+	Threads int    `json:"threads,omitempty"` // 0 = one less than the CPUs
+	Context int    `json:"context,omitempty"` // tokens; 0 = 8192
 }
 
 // AIBot is the chat bot devices message like any contact.
@@ -3511,4 +3524,53 @@ func (s *Store) DeleteAISummary(id string) (bool, error) {
 		return false, nil
 	}
 	return true, s.save()
+}
+
+// Session is a remembered browser sign-in. Hash is the SHA-256 of the cookie
+// value; Admin marks an admin console session (otherwise an account one).
+type Session struct {
+	Hash     string    `json:"hash"`
+	Username string    `json:"username"`
+	Admin    bool      `json:"admin,omitempty"`
+	Expires  time.Time `json:"expires"`
+}
+
+const maxSessions = 500
+
+// AddSession remembers a sign-in, dropping expired ones (and the oldest past
+// maxSessions).
+func (s *Store) AddSession(sess Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	s.db.Sessions = slices.DeleteFunc(s.db.Sessions, func(x Session) bool { return now.After(x.Expires) })
+	s.db.Sessions = append(s.db.Sessions, sess)
+	if n := len(s.db.Sessions); n > maxSessions {
+		s.db.Sessions = slices.Clone(s.db.Sessions[n-maxSessions:])
+	}
+	return s.save()
+}
+
+// SessionByHash finds an unexpired remembered sign-in.
+func (s *Store) SessionByHash(hash string, admin bool) (Session, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, x := range s.db.Sessions {
+		if x.Hash == hash && x.Admin == admin && time.Now().Before(x.Expires) {
+			return x, true
+		}
+	}
+	return Session{}, false
+}
+
+// DeleteSessions forgets the remembered sign-ins that match.
+func (s *Store) DeleteSessions(match func(Session) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.db.Sessions)
+	s.db.Sessions = slices.DeleteFunc(s.db.Sessions, match)
+	if len(s.db.Sessions) == n {
+		return nil
+	}
+	return s.save()
 }

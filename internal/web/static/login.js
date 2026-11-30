@@ -22,7 +22,7 @@ form.addEventListener('submit', async (e) => {
   $('#signin-error').textContent = '';
   const r = await fetch('/account/api/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EdgeTAK': '1' },
-    body: JSON.stringify({ username: form.username.value, password: form.password.value, code: form.code.value }),
+    body: JSON.stringify({ username: form.username.value, password: form.password.value, code: form.code.value, remember: form.remember.checked }),
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
