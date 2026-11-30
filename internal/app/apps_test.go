@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/brandongotak/EdgeTAK/internal/store"
 )
 
 // TestUpdateServer covers ATAK's update server: an admin uploads an APK,
@@ -175,6 +177,39 @@ func TestUpdateServer(t *testing.T) {
 		t.Errorf("replaced APK = %d (%d bytes)", st, len(raw))
 	}
 	hash = hash2
+
+	// Update server 2.0: repositories.inf only when turned on, and only
+	// with plugins that say their ATAK version (helloworld doesn't).
+	if st, _, _ := device.do("GET", "/update/repositories.inf", nil); st != 404 {
+		t.Errorf("repositories.inf while off = %d", st)
+	}
+	if code, _ := call("PUT", "/admin/api/apps/settings", map[string]bool{"version_choice": true}); code != 200 {
+		t.Fatalf("version choice = %d", code)
+	}
+	if v := a.Store.UpdateServer(); !v.VersionChoice || !v.DontConfigureDevices {
+		t.Errorf("settings after turning on version choice = %+v (the other setting must stay)", v)
+	}
+	if st, _, _ := device.do("GET", "/update/repositories.inf", nil); st != 404 {
+		t.Errorf("repositories.inf without versioned plugins = %d", st)
+	}
+	a.Store.PutApp(store.App{SHA256: "p58", Package: "com.example.p", PluginAPI: "com.atakmap.app@5.8.0.CIV"})
+	a.Store.PutApp(store.App{SHA256: "p57", Package: "com.example.p", PluginAPI: "com.atakmap.app@5.7.0.CIV"})
+	if st, _, raw := device.do("GET", "/update/repositories.inf", nil); st != 200 || string(raw) != "5.7.0\n5.8.0\n" {
+		t.Errorf("repositories.inf = %d %q", st, raw)
+	}
+	a.Store.DeleteApp("p58")
+	a.Store.DeleteApp("p57")
+
+	// Choosing the build devices are offered.
+	if code, _ := call("PUT", "/admin/api/apps/"+hash+"/offered", map[string]bool{"offered": true}); code != 200 {
+		t.Fatalf("offered = %d", code)
+	}
+	if got := a.Store.Apps(); len(got) != 1 || !got[0].Offered {
+		t.Errorf("after choosing: %+v", got)
+	}
+	if code, _ := call("PUT", "/admin/api/apps/nope/offered", map[string]bool{"offered": true}); code != 404 {
+		t.Errorf("offered for a missing APK = %d", code)
+	}
 
 	// Deleting removes it from the index and the disk.
 	if code, _ := call("DELETE", "/admin/api/apps/"+hash, nil); code != 200 {

@@ -156,3 +156,56 @@ func TestAppKind(t *testing.T) {
 		t.Errorf("plugin row = %v", c)
 	}
 }
+
+// TestSelectOffered: a build the admin chose is offered instead of the
+// newest one, wherever the device can use it.
+func TestSelectOffered(t *testing.T) {
+	now := time.Now()
+	atak := func(id, v string, code int64) store.App {
+		return store.App{SHA256: id, Package: "com.atakmap.app.civ", Name: "ATAK", VersionCode: code, PluginAPI: "com.atakmap.app@" + v + ".CIV", Uploaded: now}
+	}
+	a57, a58 := atak("a57", "5.7.0", 18), atak("a58", "5.8.0", 30)
+	pick := func(all []store.App, version string) string {
+		l := Select(all, version)
+		if len(l) != 1 {
+			t.Fatalf("%s: %d builds", version, len(l))
+		}
+		return l[0].SHA256
+	}
+	if pick([]store.App{a57, a58}, "") != "a58" || pick([]store.App{a57, a58}, "5.7.0") != "a57" {
+		t.Error("without a choice: newest, or the device's version")
+	}
+	a57.Offered = true
+	for _, v := range []string{"", "5.7.0", "5.8.0"} {
+		if got := pick([]store.App{a58, a57}, v); got != "a57" {
+			t.Errorf("%q: got %s, want the chosen a57", v, got)
+		}
+	}
+	// A device that can't load the chosen build gets what it can use.
+	a58.Offered, a57.Offered = true, false
+	if got := pick([]store.App{a57, a58}, "5.7.0"); got != "a57" {
+		t.Errorf("5.7.0 with 5.8 chosen: got %s", got)
+	}
+	// Treated as an app: no ATAK version preference, the chosen build wins.
+	a57.Kind, a58.Kind, a58.Offered, a57.Offered = "app", "app", false, true
+	if got := pick([]store.App{a57, a58}, "5.7.0"); got != "a57" {
+		t.Errorf("app kind: got %s", got)
+	}
+}
+
+func TestVersions(t *testing.T) {
+	plugin := func(pkg, api, kind string) store.App {
+		return store.App{SHA256: pkg + api, Package: pkg, PluginAPI: api, Kind: kind}
+	}
+	got := Versions([]store.App{
+		plugin("a", "com.atakmap.app@5.10.0.CIV", ""),
+		plugin("b", "com.atakmap.app@5.7.0.CIV", ""),
+		plugin("c", "com.atakmap.app@5.7.0.MIL", ""),
+		plugin("d", "com.atakmap.app@5.8.0.CIV", "app"), // treated as an app
+		plugin("e", "com.atakmap.app@5.9.CIV", ""),      // not X.Y.Z
+		plugin("f", "", ""),
+	})
+	if strings.Join(got, " ") != "5.7.0 5.10.0" {
+		t.Errorf("Versions = %v", got)
+	}
+}

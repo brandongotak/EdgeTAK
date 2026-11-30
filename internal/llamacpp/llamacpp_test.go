@@ -47,6 +47,10 @@ func fakeServer(args []string) {
 		fmt.Println("llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory")
 		os.Exit(127)
 	}
+	if strings.Contains(model, "nofit") {
+		// What llama.cpp prints when the model is too big, before loading it anyway.
+		fmt.Println("common_fit_params: failed to fit params to free device memory: was unable to fit model into system memory by reducing context, abort")
+	}
 	key := os.Getenv("LLAMA_API_KEY")
 	if key == "" || os.Getenv("LLAMA_ARG_CTX_SIZE") != "" {
 		fmt.Println("environment not cleaned")
@@ -136,7 +140,7 @@ func install(t *testing.T, m *Manager) {
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for i := 0; i < 300; i++ {
+	for i := 0; i < 1800; i++ { // 90 s: antivirus can scan each new process for a while
 		if ok() {
 			return
 		}
@@ -306,7 +310,7 @@ func TestRun(t *testing.T) {
 
 	// A server that can't start: retried, then given up, in plain words.
 	m.Set(RunConfig{Model: "crash.gguf"})
-	for i := 0; i < 300 && !m.Status().GaveUp; i++ {
+	for i := 0; i < 1800 && !m.Status().GaveUp; i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
 	st := m.Status()
@@ -338,5 +342,100 @@ func TestExplain(t *testing.T) {
 		if got := m.explain(out); !strings.Contains(got, want) {
 			t.Errorf("explain(%q) = %q, want %q", out, got, want)
 		}
+	}
+}
+
+func TestProtection(t *testing.T) {
+	if _, ok := assets[Platform()]; !ok {
+		t.Skip("no build for this platform")
+	}
+	m := testManager(t)
+	install(t, m)
+	for _, n := range []string{"a.gguf", "nofit.gguf"} {
+		if _, err := m.SaveModel(n, bytes.NewReader(gguf(10)), 14); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	ready := func() bool { _, _, ok := m.Endpoint(); return ok }
+
+	// Too little free memory: not started at all.
+	old := memAvailable
+	memAvailable = func() (uint64, bool) { return 100 << 20, true }
+	m.Set(RunConfig{Model: "a.gguf"})
+	waitFor(t, "memory refusal", func() bool { return m.Status().GaveUp })
+	if st := m.Status(); st.Running || !strings.Contains(st.Problem, "not enough free memory") || st.Restarts != 0 {
+		t.Fatalf("too little memory: %+v", st)
+	}
+	memAvailable = old
+
+	// llama.cpp says it doesn't fit: stopped at once, not retried.
+	m.Set(RunConfig{Model: "nofit.gguf"})
+	for i := 0; i < 1800 && !(m.Status().GaveUp && !m.Status().Running); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if st := m.Status(); !st.GaveUp || st.Running {
+		t.Fatalf("fit warning not acted on: %+v", st)
+	}
+	if st := m.Status(); !strings.Contains(st.Problem, "doesn't fit") || st.Restarts != 0 {
+		t.Fatalf("fit warning: %+v", st)
+	}
+	time.Sleep(time.Second)
+	if m.Status().Running {
+		t.Fatal("restarted after the fit warning")
+	}
+
+	// A clean stop leaves no marker.
+	m.Set(RunConfig{Model: "a.gguf"})
+	for i := 0; i < 1800 && !ready(); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !ready() {
+		t.Fatalf("not ready: %+v", m.Status())
+	}
+	if _, err := os.Stat(m.markerFile()); err != nil {
+		t.Fatal("no marker while running")
+	}
+	m.Stop()
+	if _, err := os.Stat(m.markerFile()); err == nil {
+		t.Fatal("marker left after a clean stop")
+	}
+}
+
+func TestNoRestartAfterCrash(t *testing.T) {
+	// EdgeTAK died while the model ran: the marker is still there.
+	m := testManager(t)
+	os.WriteFile(m.markerFile(), []byte("a.gguf"), 0o640)
+	m.Set(RunConfig{Model: "a.gguf"})
+	if st := m.Status(); !st.GaveUp || !strings.Contains(st.Problem, "wasn't started again") {
+		t.Fatalf("after a crash: %+v", st)
+	}
+	if _, err := os.Stat(m.markerFile()); err == nil {
+		t.Fatal("marker kept")
+	}
+	m.Retry()
+	if m.Status().GaveUp {
+		t.Fatal("Try again didn't clear it")
+	}
+	// With the model off, a stale marker is just removed.
+	m2 := testManager(t)
+	os.WriteFile(m2.markerFile(), []byte("a.gguf"), 0o640)
+	m2.Set(RunConfig{})
+	if m2.Status().GaveUp {
+		t.Fatal("gave up with no model chosen")
+	}
+}
+
+func TestDefaultThreads(t *testing.T) {
+	n := runtime.NumCPU()
+	got := DefaultThreads()
+	if got < 1 || got >= max(n, 2) || (n <= 4 && got != max(1, n/2)) {
+		t.Fatalf("DefaultThreads() = %d on %d CPUs", got, n)
+	}
+	if MemoryNeeded(1<<30, 8192) < 1<<30+512<<20 {
+		t.Fatal("memory estimate too small")
 	}
 }

@@ -93,3 +93,42 @@ func TestGroupLifecycle(t *testing.T) {
 		t.Errorf("membership survived delete: %+v", u)
 	}
 }
+
+func TestAppOffered(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "db.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	api57, api58 := "com.atakmap.app@5.7.0.CIV", "com.atakmap.app@5.8.0.CIV"
+	for _, a := range []App{{SHA256: "a", Package: "p", PluginAPI: api57}, {SHA256: "b", Package: "p", PluginAPI: api58}, {SHA256: "c", Package: "q"}} {
+		if _, err := s.PutApp(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offered := func() (ids string) {
+		for _, a := range s.Apps() {
+			if a.Offered {
+				ids += a.SHA256
+			}
+		}
+		return ids
+	}
+	s.SetAppOffered("a", true)
+	s.SetAppOffered("c", true)
+	s.SetAppOffered("b", true) // only one per package
+	if got := offered(); got != "bc" && got != "cb" {
+		t.Errorf("offered = %q", got)
+	}
+	// A new upload for the same ATAK version takes the chosen build's place.
+	s.PutApp(App{SHA256: "b2", Package: "p", PluginAPI: api58})
+	if got := offered(); got != "b2c" && got != "cb2" {
+		t.Errorf("after replacing = %q", got)
+	}
+	s.SetAppOffered("b2", false)
+	if got := offered(); got != "c" {
+		t.Errorf("after turning off = %q", got)
+	}
+	if err := s.SetAppOffered("nope", true); err != ErrNotFound {
+		t.Errorf("missing = %v", err)
+	}
+}

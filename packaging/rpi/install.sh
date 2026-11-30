@@ -578,6 +578,19 @@ EOF
 	fi
 }
 
+# install_ai_libs adds the OpenMP library llama.cpp needs for the console's
+# "Local model on this server" (small; a failure is only a warning).
+install_ai_libs() {
+	command -v apt-get >/dev/null 2>&1 || return 0
+	case "$(uname -m)" in x86_64 | aarch64) ;; *) return 0 ;; esac
+	ldconfig -p 2>/dev/null | grep -q 'libgomp\.so\.1' && return 0
+	say "Installing libgomp1 (for a local AI model)"
+	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgomp1 >/dev/null 2>&1 ||
+		{ DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1 &&
+			DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgomp1 >/dev/null 2>&1; } ||
+		warn "couldn't install libgomp1; a local AI model needs it (sudo apt install libgomp1)"
+}
+
 # write_xmpp_helper installs the root-owned helper that installs Prosody
 # when the admin console asks for XMPP chat, and the units that run it.
 write_xmpp_helper() {
@@ -1154,6 +1167,7 @@ do_install() {
 	write_updater
 	write_zerotier_helper
 	write_xmpp_helper
+	install_ai_libs
 	write_terratak_helper
 	if [ -n "$TERRATAK_FILE" ]; then
 		setup_terratak

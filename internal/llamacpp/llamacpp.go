@@ -130,6 +130,7 @@ type Manager struct {
 	restarts int
 	wake     chan struct{}
 	stopping bool
+	booted   bool // the first Set checked how the last run ended
 
 	dl       *Progress
 	dlErr    string
@@ -678,8 +679,29 @@ func (m *Manager) DeleteModel(name string) error {
 
 // ---- the server process ----
 
-// DefaultThreads leaves one CPU core to EdgeTAK.
-func DefaultThreads() int { return max(1, runtime.NumCPU()-1) }
+// DefaultThreads leaves EdgeTAK one CPU core, or half of a small machine's.
+func DefaultThreads() int {
+	n := runtime.NumCPU()
+	if n <= 4 {
+		return max(1, n/2)
+	}
+	return n - 1
+}
+
+// memAvailable is the memory the system can give a new process
+// (MemAvailable on Linux); tests replace it.
+var memAvailable = systemMemAvailable
+
+// MemoryNeeded estimates what serving a model takes: the file (mapped into
+// memory), its working buffers and the context's key/value cache.
+func MemoryNeeded(size int64, context int) int64 {
+	if context <= 0 {
+		context = 8192
+	}
+	return size + size/5 + int64(context)*(64<<10) + 256<<20
+}
+
+func (m *Manager) markerFile() string { return filepath.Join(m.Dir, "running") }
 
 // Set chooses the model to serve (an empty Model stops it). A changed
 // configuration restarts the server and clears an earlier failure.
@@ -695,6 +717,20 @@ func (m *Manager) Set(c RunConfig) {
 	m.want = c
 	if changed {
 		m.fails, m.gaveUp, m.problem = 0, false, ""
+	}
+	// EdgeTAK starting: if the model was running when EdgeTAK or the
+	// server last stopped (a crash, a power cut, memory running out), don't
+	// start it again by itself, in case it was the cause.
+	if !m.booted {
+		m.booted = true
+		if _, err := os.Stat(m.markerFile()); err == nil {
+			os.Remove(m.markerFile())
+			if c.Model != "" {
+				m.gaveUp = true
+				m.problem = "EdgeTAK or this server stopped while the local model was running, so it wasn't started again in case the model caused it (for example by using up the memory). Press Try again to start it."
+				m.Log.Warn("the local model was running when EdgeTAK last stopped; not starting it again by itself")
+			}
+		}
 	}
 	running := m.cmd != nil
 	m.mu.Unlock()
@@ -785,6 +821,19 @@ func (m *Manager) Run(ctx context.Context) {
 			case <-wake:
 			}
 			continue
+		}
+		// Never start a model the memory can't hold: the system would
+		// swap until EdgeTAK and everything else crawls.
+		if avail, ok := memAvailable(); ok {
+			if need := MemoryNeeded(m.ModelSize(want.Model), want.Context); uint64(need) > avail {
+				m.mu.Lock()
+				m.gaveUp = true
+				m.problem = fmt.Sprintf("not enough free memory: %s with a %d-token context needs about %s, but only %s is free. Choose a smaller model or context, or free some memory, then press Try again.",
+					want.Model, want.Context, humanBytes(need), humanBytes(int64(avail)))
+				m.mu.Unlock()
+				m.Log.Warn("not starting the local model: not enough free memory", "model", want.Model, "need", need, "available", avail)
+				continue
+			}
 		}
 		began := time.Now()
 		if err := m.start(want); err != nil {
@@ -889,6 +938,7 @@ func (m *Manager) start(c RunConfig) error {
 	}
 	afterStart(cmd.Process)
 	os.WriteFile(m.pidFile(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o640)
+	os.WriteFile(m.markerFile(), []byte(c.Model), 0o640) // removed when it stops while EdgeTAK runs
 	exited := make(chan struct{})
 	m.mu.Lock()
 	m.cmd, m.exited, m.started, m.running, m.port, m.key, m.ready, m.problem = cmd, exited, time.Now(), c, port, key, false, ""
@@ -902,6 +952,7 @@ func (m *Manager) start(c RunConfig) error {
 		}
 		err := cmd.Wait()
 		os.Remove(m.pidFile())
+		os.Remove(m.markerFile())
 		m.mu.Lock()
 		m.cmd, m.ready = nil, false
 		expected := m.stopping || m.want != c
@@ -912,7 +963,14 @@ func (m *Manager) start(c RunConfig) error {
 			if err != nil {
 				msg = err.Error()
 			}
-			m.failed(m.explain(msg + "\n" + strings.Join(lines, "\n")))
+			problem := m.explain(msg + "\n" + strings.Join(lines, "\n"))
+			m.failed(problem)
+			if strings.Contains(problem, "memory") {
+				// Out of memory happens again: don't try until asked.
+				m.mu.Lock()
+				m.gaveUp = true
+				m.mu.Unlock()
+			}
 		}
 		close(exited)
 	}()
@@ -955,10 +1013,20 @@ func (m *Manager) note(line string) {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.lines = append(m.lines, line)
 	if len(m.lines) > logLines {
 		m.lines = m.lines[len(m.lines)-logLines:]
+	}
+	m.mu.Unlock()
+	// llama.cpp measured the free memory and found the model doesn't fit,
+	// but carries on loading anyway; stop it before the system swaps.
+	if strings.Contains(line, "unable to fit model into system memory") {
+		m.mu.Lock()
+		m.gaveUp = true
+		m.problem = "not enough free memory: llama.cpp found that the model doesn't fit in this server's free memory, so EdgeTAK stopped it. Choose a smaller model or context, or free some memory, then press Try again."
+		m.mu.Unlock()
+		m.Log.Warn("stopping the local model: llama.cpp says it doesn't fit in memory")
+		go m.stop()
 	}
 }
 

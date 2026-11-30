@@ -3350,6 +3350,12 @@ let appsList = [];
 function renderApps(r) {
   $('#apk-url').textContent = r.url || '(set the public host in Settings)';
   $('#apk-configure').checked = r.configure_devices;
+  $('#apk-versions').checked = r.version_choice;
+  const vn = $('#apk-versions-note');
+  vn.hidden = !r.version_choice;
+  vn.textContent = !r.version_choice ? '' : r.versions?.length
+    ? `Versions offered: ${r.versions.join(', ')}. A device picks one at or above its own with Check Versions and then sees the builds for it, for example to move to a newer ATAK.`
+    : 'No plugins here say which ATAK version they are built for yet, so there are no versions to offer.';
   appsList = r.apps;
   // ATAK versions the plugins are built for, newest first.
   const sel = $('#apk-atak');
@@ -3376,15 +3382,16 @@ function appForPill(a) {
     : '<span class="pill">App</span>';
 }
 
-function appBuildRow(a) {
+function appBuildRow(a, many) {
   return `<tr class="app-build">
     <td></td>
     <td class="pkg-name">${a.description && a.description !== a.name ? `<div class="muted">${esc(a.description.length > 160 ? a.description.slice(0, 160) + '…' : a.description)}</div>` : ''}<div class="row-actions"><button class="small" data-kind-app="${esc(a.sha256)}" data-kind="${a.is_plugin ? 'app' : 'plugin'}" title="${a.is_plugin ? 'ATAK lists and installs it as a separate app, not a plugin' : 'ATAK lists it as a plugin'}">${a.is_plugin ? 'Treat as app' : 'Treat as plugin'}</button>
+      ${many || a.offered ? `<button class="small" data-offer-app="${esc(a.sha256)}" data-offer="${a.offered ? '' : '1'}" data-version="${esc(a.version || String(a.version_code))}" title="${a.offered ? 'Devices are offered the newest build they can use, as before' : 'Devices are offered this build, even when a newer one is here'}">${a.offered ? 'Offer the newest build' : 'Offer only this build'}</button>` : ''}
       <button class="small" data-icon-app="${esc(a.sha256)}" title="Use your own icon (PNG, JPEG or WebP)">Change icon</button>
       <a class="button small" href="api/apps/${esc(a.sha256)}/apk">Download</a>
       <button class="small danger" data-del-app="${esc(a.sha256)}" data-name="${esc(a.name)} ${esc(a.version)}">Delete</button></div></td>
     <td>${esc(a.version || String(a.version_code))}</td>
-    <td>${appForPill(a)}${a.kind ? '<div class="muted">set by you</div>' : ''}</td>
+    <td>${appForPill(a)}${a.kind ? '<div class="muted">set by you</div>' : ''}${a.offered ? '<div><span class="pill ok" title="You chose this build for devices">Offered to devices</span></div>' : ''}</td>
     <td>${esc(androidText(a.min_sdk))}</td>
     <td>${bytes(a.size)}</td>
     <td>${esc(date(a.uploaded))}<div class="muted">${esc(a.uploader)}</div></td></tr>`;
@@ -3429,14 +3436,15 @@ function renderAppRows() {
       const vers = [...new Set(g.builds.map((b) => b.version || String(b.version_code)))];
       const fors = [...new Set(g.builds.map((b) => (b.is_plugin && b.atak_version ? b.atak_version : '')).filter(Boolean))];
       const sdks = g.builds.map((b) => b.min_sdk).filter(Boolean);
+      const offered = g.builds.find((b) => b.offered);
       return `<tr class="app-group${open ? ' open' : ''}" data-app-pkg="${esc(g.pkg)}" tabindex="0" aria-expanded="${open}">
       <td><div class="app-group-icon"><span class="caret" aria-hidden="true">▸</span><img class="app-icon" src="api/apps/${esc(a.sha256)}/icon" alt="" loading="lazy"></div></td>
       <td class="pkg-name"><strong>${esc(g.name)}</strong><div class="muted mono">${esc(g.pkg)}</div></td>
-      <td>${vers.length === 1 ? esc(vers[0]) : `<span class="muted">${g.builds.length} builds</span>`}</td>
+      <td>${vers.length === 1 ? esc(vers[0]) : `<span class="muted">${g.builds.length} builds</span>`}${offered && !one ? `<div class="muted">devices get ${esc(offered.version || String(offered.version_code))}</div>` : ''}</td>
       <td>${one || !fors.length ? appForPill(a) : `<span class="pill" title="Builds for these ATAK versions">ATAK ${fors.map(esc).join(' · ')}</span>`}</td>
       <td>${esc(androidText(sdks.length ? Math.min(...sdks) : 0))}</td>
       <td>${bytes(g.size)}</td>
-      <td>${esc(date(g.uploaded))}</td></tr>${open ? g.builds.map(appBuildRow).join('') : ''}`;
+      <td>${esc(date(g.uploaded))}</td></tr>${open ? g.builds.map((b) => appBuildRow(b, !one)).join('') : ''}`;
     }).join('');
 }
 
@@ -3497,6 +3505,11 @@ $('#apk-form').addEventListener('submit', guard(async (e) => {
     $('#apk-state').textContent = '';
     throw ex;
   }
+}));
+
+$('#apk-versions').addEventListener('change', guard(async (e) => {
+  renderApps(await api('PUT', 'api/apps/settings', { version_choice: e.target.checked }));
+  toast(e.target.checked ? 'Devices can now choose an ATAK version with Check Versions' : 'Devices get the list for their own ATAK version again');
 }));
 
 $('#apk-configure').addEventListener('change', guard(async (e) => {
@@ -3769,6 +3782,13 @@ $('#apk-table').addEventListener('click', guard(async (e) => {
     const kind = e.target.dataset.kind;
     renderApps(await api('PUT', `api/apps/${encodeURIComponent(e.target.dataset.kindApp)}/kind`, { kind }));
     toast(`ATAK sees it as ${kind === 'app' ? 'an app' : 'a plugin'} the next time it refreshes the update server's list`);
+    return;
+  }
+  if (e.target.dataset.offerApp) {
+    const on = !!e.target.dataset.offer;
+    renderApps(await api('PUT', `api/apps/${encodeURIComponent(e.target.dataset.offerApp)}/offered`, { offered: on }));
+    toast(on ? `Devices are offered ${e.target.dataset.version} the next time ATAK refreshes the update server's list`
+      : 'Devices are offered the newest build the next time ATAK refreshes the update server\'s list');
     return;
   }
   if (e.target.dataset.iconApp) {
@@ -7184,7 +7204,9 @@ function gb(n) { return `${(n / 2 ** 30).toFixed(1)} GB`; }
 function aiFit(size, name) {
   const total = aiLocal?.mem_total;
   if (!total) return null;
-  const need = size * 1.2 + 0.5 * 2 ** 30; // the file, its working memory and the context
+  // As the server reckons: the file, its working memory and the context's cache.
+  const ctx = +$('#ai-form').context.value || 8192;
+  const need = size * 1.2 + ctx * 65536 + 256 * 2 ** 20;
   let free = total - (aiLocal.mem_used || 0);
   if (aiLocal.status.running && aiLocal.status.model === name) free += need; // its memory is in use already
   if (need > free) return { level: 'bad', text: `needs about ${gb(need)}; only ${gb(free)} of memory is free` };
@@ -7254,7 +7276,7 @@ function renderAILocal(v) {
   if (busy && !$('#tab-ai').hidden) aiLocalTimer = setTimeout(() => loadAILocal().catch(() => {}), 2000);
 }
 
-for (const n of ['local_model', 'threads', 'context']) $('#ai-form')[n].addEventListener('change', () => { aiLocalPicked = true; });
+for (const n of ['local_model', 'threads', 'context']) $('#ai-form')[n].addEventListener('change', () => { aiLocalPicked = true; if (aiLocal) renderAILocal(aiLocal); });
 
 $('#ai-llama-install').addEventListener('click', guard(async () => {
   renderAILocal(await api('POST', 'api/ai/local/install'));

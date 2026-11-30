@@ -10,6 +10,40 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.20.0-rc.3 (2026-11-30)
+
+**A local model can't freeze the server any more.** On a small server, a
+model that didn't fit in memory could make the system swap until nothing
+responded, and rc.2 started it again on every boot. Now EdgeTAK won't start
+a model that doesn't fit in the free memory (on Linux; the page says how
+much it needs and how much is free), stops it as soon as llama.cpp reports
+it doesn't fit, makes it the first thing the system stops if memory runs
+out anyway, and doesn't retry after running out of memory until you press
+**Try again**. If EdgeTAK or the server stopped while the model was running
+(a crash, a freeze, a power cut), the model isn't started again by itself;
+normal restarts and updates aren't affected. On four CPU cores or fewer the
+model uses half of them, the installer adds `libgomp1`, which llama.cpp
+needs, and the page's "fits" / "too big" labels use the same estimate as
+the server and follow the context size you choose.
+
+**Choose which build devices are offered.** ATAK lists only one build of
+each plugin or app, and EdgeTAK offers the newest one a device can use. To
+hold devices on another build (ATAK 5.7.0.18 while 5.8 is also uploaded,
+say), open its row on Data → Plugins and press **Offer only this build**;
+**Offer the newest build** goes back. A newer upload for the same ATAK
+version takes over the choice. An APK set to **Treat as app** is now picked
+by its version number alone, not by the ATAK version it declares.
+
+**Update server 2.0 (optional).** A new setting on Data → Plugins, **Let
+devices choose an ATAK version**, serves `repositories.inf` like TAK Server
+and OpenTAKServer do: the **Check Versions** button in ATAK's Plugins
+screen then lists the ATAK versions your plugins are built for, and a
+device can pick one at or above its own to see its builds, for example
+ATAK 5.8 and its plugins before upgrading. It's off by default, and each
+device gets the list for its own version as before.
+
+A pre-release. Also in this pre-release: everything in rc.2 below.
+
 ## v1.20.0-rc.2 (2026-11-29)
 
 **A local model on this server.** Server → AI has a new provider, **Local

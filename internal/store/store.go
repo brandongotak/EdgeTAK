@@ -1889,6 +1889,7 @@ type App struct {
 	MinSDK      int       `json:"min_sdk"`
 	PluginAPI   string    `json:"plugin_api,omitempty"` // e.g. com.atakmap.app@5.4.0.CIV; empty for apps
 	Kind        string    `json:"kind,omitempty"`       // admin's choice: "app" or "plugin"; empty = by PluginAPI
+	Offered     bool      `json:"offered,omitempty"`    // admin's choice: the build of its package devices are offered
 	Description string    `json:"description"`
 	Size        int64     `json:"size"`
 	HasIcon     bool      `json:"has_icon"`
@@ -1919,10 +1920,31 @@ func (s *Store) SetAppKind(id, kind string) error {
 	return s.save()
 }
 
+// SetAppOffered makes an APK the build of its package that devices are
+// offered (on), or goes back to offering the newest build they can use.
+func (s *Store) SetAppOffered(id string, on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.db.Apps[id]
+	if !ok {
+		return ErrNotFound
+	}
+	for _, b := range s.db.Apps {
+		if b.Package == a.Package {
+			b.Offered = false
+		}
+	}
+	a.Offered = on
+	return s.save()
+}
+
 // UpdateServerSettings: whether devices are pointed at EdgeTAK's update
-// server through their device profile (on by default).
+// server through their device profile (on by default), and whether ATAK's
+// Check Versions can list the ATAK versions ("update server 2.0", off by
+// default).
 type UpdateServerSettings struct {
 	DontConfigureDevices bool `json:"dont_configure_devices,omitempty"`
+	VersionChoice        bool `json:"version_choice,omitempty"`
 }
 
 // Apps returns the APKs, by name.
@@ -1951,6 +1973,8 @@ func (s *Store) PutApp(a App) (replaced []App, err error) {
 		if id != a.SHA256 && old.Package == a.Package && old.PluginAPI == a.PluginAPI {
 			replaced = append(replaced, *old)
 			delete(s.db.Apps, id)
+			// A new upload of the build devices are offered takes its place.
+			a.Offered = a.Offered || old.Offered
 		}
 	}
 	s.db.Apps[a.SHA256] = &a

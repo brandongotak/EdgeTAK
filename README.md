@@ -658,6 +658,20 @@ is one, else its 5.6.0 build. Builds for several ATAK versions can be
 uploaded side by side; a newer build for the same ATAK version replaces the
 old one.
 
+ATAK lists only one build of each plugin or app. To hold devices on a build
+other than the one they'd get (say ATAK 5.7.0.18 while 5.8 is also
+uploaded), open its row and press **Offer only this build**: every device
+that can use it is offered that build, and a newer upload for the same ATAK
+version takes over the choice. **Offer the newest build** goes back.
+
+**Let devices choose an ATAK version** (off by default) turns on the
+"update server 2.0" format that TAK Server and OpenTAKServer use: EdgeTAK
+serves `repositories.inf`, the ATAK versions the plugins here are built for,
+and the **Check Versions** button in ATAK's Plugins screen lets a device pick
+one at or above its own. It then sees that version's list (ATAK 5.8 and its
+plugins, say, before upgrading). Off, ATAK reports that the 2.0 format isn't
+found and each device gets the list for its own version.
+
 Icons come from the APK: pictures (PNG, JPEG, WebP), and icons Android draws
 from XML (vector drawables, adaptive icons, layer lists, shapes), which
 EdgeTAK draws itself. Gradients are not drawn, and an icon EdgeTAK cannot
@@ -1259,15 +1273,20 @@ GPU, with a model that can use tools (llama3.1, qwen2.5, qwen3).
   restarting it if it stops and giving up with a plain explanation after
   repeated crashes. Space is checked first (2 GB always stays free).
   **Be careful on small servers:** the model takes about its file's size in
-  memory for as long as it's on, and every CPU core but one while it answers
-  (EdgeTAK lowers its priority where the system allows), so EdgeTAK can slow
+  memory for as long as it's on, and most of the CPU while it answers (every
+  core but one, or half on four cores or fewer; EdgeTAK lowers its priority
+  where the system allows), so EdgeTAK can slow
   down, and if memory runs out the system may stop the model or EdgeTAK. Use
   a 1–4B model (Q4, 1–3 GB), watch Health, and expect answers to take tens of
   seconds to minutes on a Raspberry Pi; summaries are shortened to fit the
   model's context. The builds need 64-bit Linux with glibc (Debian 13,
   Raspberry Pi OS 13 or Ubuntu 24.04 on ARM64; Debian 12 or newer on x64),
-  Windows or macOS; not 32-bit Raspberry Pi OS or the Docker image. Debian
-  may need `sudo apt install libgomp1`.
+  Windows or macOS; not 32-bit Raspberry Pi OS or the Docker image (the
+  installer adds `libgomp1`, which they need). To protect the server,
+  EdgeTAK won't start a model that doesn't fit in the free memory (on Linux),
+  stops it if llama.cpp reports it doesn't fit, sets its `oom_score_adj` to
+  1000 so the kernel stops it first if memory runs out, and doesn't start it
+  again by itself after EdgeTAK or the server stopped while it was running.
 
 ### Install the console as an app
 

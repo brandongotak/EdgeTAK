@@ -299,7 +299,7 @@
             <div class="warn-box" role="note">
               <strong>⚠ Before you turn this on</strong>
               <ul>
-                <li>The model runs on this server's own processor. It needs about as much memory as its file, plus some, for as long as it is on, and while it answers it uses every CPU core but one: EdgeTAK can react more slowly for connected devices.</li>
+                <li>The model runs on this server's own processor. It needs about as much memory as its file, plus some, for as long as it is on, and while it answers it uses most of the CPU (every core but one, or half of them on a machine with four or fewer): EdgeTAK can react more slowly for connected devices.</li>
                 <li>If memory runs out, the system may stop the model or even EdgeTAK. Use a small model (1 to 4 billion parameters, a Q4 file of about 1 to 3 GB) and watch Health after turning it on.</li>
                 <li>On a Raspberry Pi an answer can take from tens of seconds to a few minutes, and a summary longer.</li>
                 <li>Small local models make more mistakes than Claude. Check what they say before acting on it, and never rely on them for safety-of-life decisions.</li>
@@ -1091,6 +1091,8 @@
           <span class="muted" id="apk-state"></span>
         </form>
         <label class="check"><input type="checkbox" id="apk-configure"> Point devices at this update server (sent in their device profile when they connect or enroll)</label>
+        <label class="check"><input type="checkbox" id="apk-versions"> Let devices choose an ATAK version (update server 2.0: the Check Versions button in ATAK's Plugins screen lists the ATAK versions the plugins here are built for)</label>
+        <p class="muted" id="apk-versions-note" hidden></p>
         <p class="muted">Update server address: <code id="apk-url"></code>. To set it by hand, in ATAK open <strong>Plugins</strong>, the settings menu, turn on <strong>Update Server</strong> and enter this address.</p>
       </div>
       <div class="card">

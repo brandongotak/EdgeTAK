@@ -16,10 +16,27 @@ func setProcAttr(cmd *exec.Cmd) {}
 // forbids setpriority and would stop EdgeTAK for trying (there the thread
 // count, one less than the CPUs, keeps a core free instead).
 func afterStart(p *os.Process) {
+	// If memory runs out anyway, the kernel stops llama-server first,
+	// not EdgeTAK (raising a child's score needs no privilege).
+	os.WriteFile("/proc/"+strconv.Itoa(p.Pid)+"/oom_score_adj", []byte("1000"), 0)
 	if seccomped() {
 		return
 	}
 	syscall.Setpriority(syscall.PRIO_PROCESS, p.Pid, 10)
+}
+
+func systemMemAvailable() (uint64, bool) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "MemAvailable:"); ok {
+			n, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(v), " kB"), 10, 64)
+			return n * 1024, err == nil
+		}
+	}
+	return 0, false
 }
 
 func seccomped() bool {

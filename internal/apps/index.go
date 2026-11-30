@@ -21,6 +21,10 @@ import (
 //	<url>/product.infz            zip of product.inf and the icons
 //	<url>/<atak version>/...      the same for one ATAK version, tried first
 //	                              (e.g. 5.7.0); a 404 falls back to <url>
+//	<url>/repositories.inf        the ATAK versions, one per line ("update
+//	                              server 2.0"): ATAK's Check Versions lets
+//	                              the user pick one at or above its own,
+//	                              and then asks for that version's index
 //
 // product.inf has one line per APK with 13 columns: platform, type, package,
 // name, version, version code, APK path, icon path, description, SHA-256,
@@ -48,7 +52,8 @@ func ATAKVersion(pluginAPI string) string {
 // Select picks what an index offers. For an ATAK version: the apps, and of
 // each plugin the build that version loads, the one for the nearest ATAK
 // version at or below it. For "" (the general index): the newest build of
-// each plugin and app.
+// each plugin and app. A build the admin chose to offer (Offered) wins
+// wherever it's listed at all.
 //
 // ATAK loads plugins built for its own version, and, from plugins built for
 // 4.10.0 on, ones built for older versions too (AtakPluginRegistry
@@ -59,7 +64,7 @@ func Select(all []store.App, version string) []store.App {
 		if version != "" && a.IsPlugin() && a.PluginAPI != "" && !Loads(version, ATAKVersion(a.PluginAPI)) {
 			continue
 		}
-		if b, ok := best[a.Package]; !ok || better(a, b, version) {
+		if b, ok := best[a.Package]; !ok || (a.Offered && !b.Offered) || (a.Offered == b.Offered && better(a, b, version)) {
 			best[a.Package] = a
 		}
 	}
@@ -75,7 +80,7 @@ func Select(all []store.App, version string) []store.App {
 // ATAK version, the one built for the nearer ATAK version; then the higher
 // version code; then the later upload.
 func better(a, b store.App, version string) bool {
-	if version != "" {
+	if version != "" && a.IsPlugin() && b.IsPlugin() {
 		if c := CompareVersions(ATAKVersion(a.PluginAPI), ATAKVersion(b.PluginAPI)); c != 0 {
 			return c > 0
 		}
@@ -87,6 +92,19 @@ func better(a, b store.App, version string) bool {
 		return a.PluginAPI > b.PluginAPI
 	}
 	return a.Uploaded.After(b.Uploaded)
+}
+
+// Versions are the ATAK versions plugins here are built for, oldest first,
+// as repositories.inf lists them.
+func Versions(all []store.App) []string {
+	var out []string
+	for _, a := range all {
+		if v := ATAKVersion(a.PluginAPI); a.IsPlugin() && IsVersion(v) && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	slices.SortFunc(out, CompareVersions)
+	return out
 }
 
 // Loads reports whether ATAK version atak loads a plugin built for version

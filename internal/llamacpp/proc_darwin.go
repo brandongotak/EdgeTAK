@@ -38,3 +38,6 @@ func stopLeftover(pidfile, binDir string) {
 	time.Sleep(3 * time.Second)
 	p.Kill()
 }
+
+// systemMemAvailable: not measured here (the page warns instead).
+func systemMemAvailable() (uint64, bool) { return 0, false }

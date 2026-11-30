@@ -419,6 +419,10 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 	go func() { defer wg.Done(); <-ctx.Done(); ws.Maps.Close() }()
 	wg.Add(1)
 	go func() { defer wg.Done(); ws.Health.Run(ctx) }()
+	if ws.LLM != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); <-ctx.Done(); ws.LLM.Stop() }()
+	}
 	if ws.MediaMTX != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); ws.MediaMTX.Run(ctx) }()

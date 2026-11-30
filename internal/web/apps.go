@@ -159,6 +159,31 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 		s.Log.Info("ATAK app type changed", "admin", id.Username, "package", a.Package, "kind", firstNonEmpty(req.Kind, "detected"))
 		writeJSON(w, http.StatusOK, s.appsView(r))
 	}))
+	// Offer devices this build of its package (or, off, the newest again).
+	mux.HandleFunc("PUT /admin/api/apps/{id}/offered", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		var req struct {
+			Offered bool `json:"offered"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+			jsonError(w, http.StatusBadRequest, "invalid request")
+			return
+		}
+		a, ok := s.app(r.PathValue("id"))
+		if !ok {
+			jsonError(w, http.StatusNotFound, "no such APK")
+			return
+		}
+		if err := s.Store.SetAppOffered(a.SHA256, req.Offered); err != nil {
+			jsonError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if req.Offered {
+			s.Log.Info("ATAK app build chosen for devices", "admin", id.Username, "package", a.Package, "version", a.Version)
+		} else {
+			s.Log.Info("ATAK app back to its newest build", "admin", id.Username, "package", a.Package)
+		}
+		writeJSON(w, http.StatusOK, s.appsView(r))
+	}))
 	mux.HandleFunc("GET /admin/api/apps/{id}/apk", s.admin(func(w http.ResponseWriter, r *http.Request, _ *identity) {
 		a, ok := s.app(r.PathValue("id"))
 		if !ok {
@@ -168,18 +193,27 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 		s.serveAPK(w, r, a, firstNonEmpty(a.FileName, a.Package+".apk"))
 	}))
 	mux.HandleFunc("PUT /admin/api/apps/settings", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		// Either setting; one left out stays as it is.
 		var req struct {
-			ConfigureDevices bool `json:"configure_devices"`
+			ConfigureDevices *bool `json:"configure_devices"`
+			VersionChoice    *bool `json:"version_choice"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 			jsonError(w, http.StatusBadRequest, "invalid request")
 			return
 		}
-		if err := s.Store.SetUpdateServer(store.UpdateServerSettings{DontConfigureDevices: !req.ConfigureDevices}); err != nil {
+		v := s.Store.UpdateServer()
+		if req.ConfigureDevices != nil {
+			v.DontConfigureDevices = !*req.ConfigureDevices
+		}
+		if req.VersionChoice != nil {
+			v.VersionChoice = *req.VersionChoice
+		}
+		if err := s.Store.SetUpdateServer(v); err != nil {
 			jsonError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		s.Log.Info("update server settings changed", "admin", id.Username, "configure_devices", req.ConfigureDevices)
+		s.Log.Info("update server settings changed", "admin", id.Username, "configure_devices", !v.DontConfigureDevices, "version_choice", v.VersionChoice)
 		writeJSON(w, http.StatusOK, s.appsView(r))
 	}))
 }
@@ -217,7 +251,7 @@ func (s *Server) appsView(r *http.Request) map[string]any {
 	if host == "" {
 		host, _, _ = net.SplitHostPort(r.Host)
 	}
-	return map[string]any{"apps": list, "url": s.updateServerURL(host), "configure_devices": !s.Store.UpdateServer().DontConfigureDevices}
+	return map[string]any{"apps": list, "url": s.updateServerURL(host), "configure_devices": !s.Store.UpdateServer().DontConfigureDevices, "version_choice": s.Store.UpdateServer().VersionChoice, "versions": apps.Versions(s.Store.Apps())}
 }
 
 // updateServer answers ATAK: the index (general, or for one ATAK version)
@@ -237,6 +271,17 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, id *identi
 	}
 	list := apps.Select(all, version)
 	switch {
+	case path == "repositories.inf" && version == "":
+		// ATAK's Check Versions ("update server 2.0"), when turned on.
+		vs := apps.Versions(all)
+		if len(vs) == 0 || !s.Store.UpdateServer().VersionChoice {
+			http.NotFound(w, r)
+			return
+		}
+		data := strings.Join(vs, "\n") + "\n"
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		io.WriteString(w, data)
 	case path == "product.infz":
 		data, err := apps.ProductInfz(list, s.appIcon)
 		if err != nil {

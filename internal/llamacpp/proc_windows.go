@@ -64,3 +64,6 @@ func freeBytes(dir string) (uint64, bool) {
 	}
 	return free, true
 }
+
+// systemMemAvailable: not measured here (the page warns instead).
+func systemMemAvailable() (uint64, bool) { return 0, false }
