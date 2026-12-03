@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/tap"
 )
 
 // The inbound listener: other servers connect here with mutual TLS. Any
@@ -58,6 +59,15 @@ func (m *Manager) startListener(port int) *listener {
 		grpc.Creds(credentials.NewTLS(tlsCfg)),
 		grpc.ForceServerCodec(codec{}),
 		grpc.MaxRecvMsgSize(maxMessage), grpc.MaxSendMsgSize(maxMessage),
+		// Servers that aren't approved are turned away before anything they
+		// send is read (any certificate gets this far, and a message may be
+		// 256 MB). Each call checks again: an approval can be withdrawn.
+		grpc.InTapHandle(func(ctx context.Context, _ *tap.Info) (context.Context, error) {
+			if _, err := (&inbound{m: m}).session(ctx); err != nil {
+				return nil, err
+			}
+			return ctx, nil
+		}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 5 * time.Second, PermitWithoutStream: true}),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 20 * time.Second}),
 	)

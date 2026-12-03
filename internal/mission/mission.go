@@ -99,6 +99,13 @@ type Subscription struct {
 	Created   time.Time `json:"created"`
 }
 
+// boundTo reports whether the subscription's device UID may be used by c:
+// it was made by the same user (anonymous callers are "anonymous" over
+// HTTP and unnamed on the streaming port).
+func (sub *Subscription) boundTo(c Caller) bool {
+	return sub.Username == "" || sub.Username == c.Username || (c.Anonymous && sub.Username == "anonymous")
+}
+
 type Invitation struct {
 	Type       string    `json:"type"` // clientUid, callsign, userName, group, team
 	Invitee    string    `json:"invitee"`
@@ -251,7 +258,7 @@ func Open(dir string, st *store.Store, rt *router.Router, log *slog.Logger) (*Se
 		}
 		s.missions[strings.ToLower(m.Name)] = &m
 	}
-	rt.AddHook(s.hook)
+	rt.AddGroupHook(s.hook)
 	rt.SetMissionResolver(s.resolve)
 	return s, nil
 }
@@ -342,7 +349,9 @@ func (s *Service) role(m *Mission, c Caller) string {
 		return r
 	}
 	if c.ClientUID != "" {
-		if sub, ok := m.Subscriptions[c.ClientUID]; ok {
+		// The device UID is the caller's word; it counts only for the
+		// user who subscribed with it.
+		if sub, ok := m.Subscriptions[c.ClientUID]; ok && sub.boundTo(c) {
 			return sub.Role
 		}
 	}

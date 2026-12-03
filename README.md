@@ -1163,6 +1163,14 @@ The FRP server must allow the forwarded ports (`allowPorts`) and open them
 in its firewall. Backups keep the config but not frpc, which is downloaded
 again.
 
+frpc tells EdgeTAK each remote client's real address (the PROXY protocol),
+so login protection and address rules work for clients that come through
+FRP instead of seeing them all as this machine. EdgeTAK turns this on in
+the copy of the config frpc runs with (`frpc.run.toml`), for the tunnels
+to EdgeTAK's own ports; your saved config isn't changed, and a tunnel that
+sets its transport options as a `[proxies.transport]` table is left as it
+is.
+
 ### Login protection
 
 **Server → Settings → Login protection** (on by default): an address that

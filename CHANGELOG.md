@@ -10,6 +10,64 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.20.0 (2026-12-03)
+
+**AI.** Server → AI connects a language model: Claude (with an Anthropic
+API key), any server with an OpenAI-style API on your own network (Ollama,
+llama.cpp, LM Studio), or a **local model on this server**, which EdgeTAK
+runs itself with llama.cpp so nothing leaves the server. It writes
+plain-language **situation summaries** of the last hour to 48 hours (also
+on a schedule, sent to webhooks), and a **chat bot** contact answers
+GeoChat questions such as "who's closest to me?" or "any open MEDEVACs?",
+seeing only what the asking user's groups can see. A local model won't
+start if it doesn't fit in the free memory and isn't restarted by itself
+after a crash, so it can't freeze a small server.
+
+**Remember me.** The sign-in page has a **Remember me** box that keeps that
+browser signed in for 30 days, through restarts and updates.
+
+**Plugins.** Data → Plugins shows one compact row per plugin or app with
+all its builds. **Offer only this build** holds devices on a chosen build
+(ATAK 5.7.0.18 while 5.8 is also uploaded, say), and the optional **Let
+devices choose an ATAK version** setting serves update server 2.0's
+`repositories.inf`, so ATAK's **Check Versions** button can list the ATAK
+versions your plugins are built for.
+
+**Security fixes.** From a review of the server's code:
+
+- Missions can no longer be used to see another group's devices or files:
+  a user can only add a map item or file they can already see, and a map
+  item in a mission can only be changed by events sent within the
+  mission's groups or by someone who may edit the mission. Before, any
+  connection, including anonymous plain TCP, could replace one.
+- A device can't take over the UID of a device another user is connected
+  with, and mission traffic and roles go only to the user who subscribed
+  with a UID.
+- A CoT message with anything after its event is refused, so a second
+  event can't slip past the server's checks (emergencies, geofences, logs,
+  mission permissions).
+- Streaming connections can't run the server out of memory: a message's
+  claimed size isn't reserved before it arrives, a client that falls
+  behind is sent fewer large events, and connections are limited to 200
+  from one address and 5,000 in all.
+- Admin API requests signed in with a client certificate or a password
+  must now send the console's `X-EdgeTAK` header or a JSON body when they
+  POST, so another website can't make an admin's browser act with an
+  installed certificate. Scripts that POST forms with a password or
+  certificate need to add `X-EdgeTAK: 1`; API keys are unaffected.
+- Behind remote access (FRP), EdgeTAK now sees each client's real address
+  (frpc sends it with the PROXY protocol), so login protection and address
+  rules work for remote clients, who all looked like this machine before.
+- Federation: servers that aren't approved are turned away before anything
+  they send is read, the list waiting for approval is capped, federated
+  mission messages only reach missions in their groups, and **map remote
+  groups** only maps to groups that exist here, never the anonymous group.
+- Report attachments and mission downloads can't exhaust memory: an
+  attachment is capped at 100 MB and mission archives are streamed, with
+  file names cleaned of path separators.
+- TAK API responses opened in a browser can't run script on the console's
+  address.
+
 ## v1.20.0-rc.3 (2026-11-30)
 
 **A local model can't freeze the server any more.** On a small server, a

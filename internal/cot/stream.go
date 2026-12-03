@@ -100,10 +100,16 @@ func (r *Reader) readProto() (*Event, error) {
 	if n > MaxMessageSize {
 		return nil, ErrTooLarge
 	}
-	msg := make([]byte, n)
-	if _, err := io.ReadFull(r.r, msg); err != nil {
+	// Read what arrives rather than allocating the size the sender claims
+	// up front: a 6-byte header must not cost megabytes.
+	var buf bytes.Buffer
+	if got, err := io.CopyN(&buf, r.r, int64(n)); err != nil {
+		if err == io.EOF && got > 0 {
+			err = io.ErrUnexpectedEOF
+		}
 		return nil, err
 	}
+	msg := buf.Bytes()
 	ev, _, err := DecodeTakMessage(msg)
 	if err != nil {
 		return nil, &MalformedError{err}

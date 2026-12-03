@@ -150,3 +150,30 @@ func TestTakRequestVersion(t *testing.T) {
 		t.Errorf("announcement not valid XML: %v\n%s", err, ann.XML())
 	}
 }
+
+// Anything after the event is refused: the raw XML is forwarded as it is,
+// so a second event would reach devices unseen by the server's hooks.
+func TestParseXMLRejectsTrailingEvent(t *testing.T) {
+	one := `<event version="2.0" uid="a" type="a-f-G" time="2026-10-20T12:00:00Z" start="2026-10-20T12:00:00Z" stale="2026-10-20T12:06:00Z" how="m-g"/>`
+	if _, err := ParseXML([]byte(one + "\n")); err != nil {
+		t.Errorf("one event with a newline: %v", err)
+	}
+	if _, err := ParseXML([]byte(one + strings.Replace(one, `uid="a"`, `uid="b"`, 1))); err == nil {
+		t.Error("two events were accepted")
+	}
+	// The same through the stream reader: a self-closing event, then more.
+	r := NewReader(strings.NewReader(one + `<event version="2.0" uid="b" type="b-a-o-tbl" how="m-g"><point lat="0" lon="0"/></event>`))
+	if _, _, err := r.Next(); err == nil {
+		t.Error("stream: two events in one were accepted")
+	}
+}
+
+// A protobuf frame claiming a large size costs only what actually arrives.
+func TestReadProtoShortBody(t *testing.T) {
+	frame := []byte{Magic, 0x80, 0x80, 0x80, 0x04} // 8 MB claimed
+	frame = append(frame, "abc"...)
+	r := NewReader(bytes.NewReader(frame))
+	if _, _, err := r.Next(); err == nil {
+		t.Error("a truncated frame was accepted")
+	}
+}

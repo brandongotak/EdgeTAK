@@ -89,7 +89,8 @@ func (s *Server) reportView(rep *store.Report) reportView {
 			v.Lat, v.Lon = &lat, &lon
 		}
 	}
-	if zr, xmlName, err := s.openReportZip(rep); err == nil {
+	if zr, xmlName, f, err := s.openReportZip(rep); err == nil {
+		defer f.Close()
 		for _, f := range zr.File {
 			if f.Name != xmlName && !strings.HasSuffix(f.Name, "/") {
 				v.Attachments = append(v.Attachments, reportAttachment{Name: f.Name, Size: f.UncompressedSize64})
@@ -99,23 +100,33 @@ func (s *Server) reportView(rep *store.Report) reportView {
 	return v
 }
 
-func (s *Server) openReportZip(rep *store.Report) (*zip.Reader, string, error) {
+// openReportZip opens a report's zip from disk; close the file when done.
+func (s *Server) openReportZip(rep *store.Report) (*zip.Reader, string, *os.File, error) {
 	f, err := os.Open(filepath.Join(s.PackageDir, rep.Hash))
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	data, err := io.ReadAll(f)
-	f.Close()
+	st, err := f.Stat()
 	if err != nil {
-		return nil, "", err
+		f.Close()
+		return nil, "", nil, err
 	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	zr, err := zip.NewReader(f, st.Size())
 	if err != nil {
-		return nil, "", err
+		f.Close()
+		return nil, "", nil, err
 	}
 	name, _, err := reportZipXML(zr)
-	return zr, name, err
+	if err != nil {
+		f.Close()
+		return nil, "", nil, err
+	}
+	return zr, name, f, nil
 }
+
+// maxReportAttachment bounds an attachment unpacked from a report: a
+// device sends the zip, and a small one can unpack to gigabytes.
+const maxReportAttachment = 100 << 20
 
 // reportFile serves one of a report's attachments. Only images are shown in
 // the browser (not SVG, which can carry script); anything else downloads.
@@ -125,24 +136,30 @@ func (s *Server) reportFile(w http.ResponseWriter, r *http.Request, _ *identity)
 		http.Error(w, "report not found", http.StatusNotFound)
 		return
 	}
-	zr, _, err := s.openReportZip(rep)
+	zr, _, zf, err := s.openReportZip(rep)
 	if err != nil {
 		http.Error(w, "report not found", http.StatusNotFound)
 		return
 	}
+	defer zf.Close()
 	name := r.PathValue("name")
 	for _, f := range zr.File {
 		if f.Name != name {
 			continue
+		}
+		if f.UncompressedSize64 > maxReportAttachment {
+			http.Error(w, "the attachment is too big to open here", http.StatusRequestEntityTooLarge)
+			return
 		}
 		rc, err := f.Open()
 		if err != nil {
 			http.Error(w, "can't read the attachment", http.StatusInternalServerError)
 			return
 		}
-		data, err := io.ReadAll(rc)
+		// zip checks the declared size as it reads; the limit is a backstop.
+		data, err := io.ReadAll(io.LimitReader(rc, maxReportAttachment+1))
 		rc.Close()
-		if err != nil {
+		if err != nil || len(data) > maxReportAttachment {
 			http.Error(w, "can't read the attachment", http.StatusInternalServerError)
 			return
 		}

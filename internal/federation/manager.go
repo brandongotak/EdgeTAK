@@ -30,6 +30,7 @@ const (
 	maxMessage     = 256 << 20 // TAK Server's default limit; files sent from here are smaller
 	contactSweep   = 5 * time.Second
 	pendingFor     = time.Hour
+	maxPending     = 50 // servers waiting for approval
 )
 
 // Config is what the manager needs from the rest of EdgeTAK.
@@ -388,7 +389,15 @@ func (m *Manager) deliveryGroups(f store.Federate, remote []string) []string {
 		}
 	}
 	if f.MapRemoteGroups {
-		groups = append(groups, remote...)
+		// Only groups that exist here, and not the anonymous group: the
+		// peer names them, so it mustn't reach anonymous devices or groups
+		// that don't exist yet by naming them.
+		local := m.cfg.Store.Groups()
+		for _, g := range remote {
+			if g != m.cfg.AnonGroup && slices.ContainsFunc(local, func(lg store.GroupInfo) bool { return lg.Name == g }) {
+				groups = append(groups, g)
+			}
+		}
 	}
 	slices.Sort(groups)
 	return slices.Compact(groups)
@@ -514,6 +523,18 @@ func (m *Manager) recordPending(cert *x509.Certificate, remote string) {
 	fp := Fingerprint(cert.Raw)
 	m.mu.Lock()
 	_, seen := m.pending[fp]
+	if !seen {
+		// Anyone can present a certificate: keep the list bounded.
+		for k, p := range m.pending {
+			if time.Since(p.LastSeen) > pendingFor {
+				delete(m.pending, k)
+			}
+		}
+		if len(m.pending) >= maxPending {
+			m.mu.Unlock()
+			return
+		}
+	}
 	m.pending[fp] = Pending{Fingerprint: fp, CommonName: cert.Subject.CommonName, Subject: cert.Subject.String(),
 		Issuer: cert.Issuer.String(), Remote: remote, LastSeen: time.Now(), certDER: cert.Raw}
 	m.mu.Unlock()

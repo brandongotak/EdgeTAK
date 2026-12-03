@@ -313,14 +313,17 @@ func (s *Server) deleteMission(w http.ResponseWriter, r *http.Request, c mission
 }
 
 func (s *Server) missionArchive(w http.ResponseWriter, r *http.Request, c mission.Caller) {
-	data, name, err := s.Missions.Archive(r.PathValue("name"), c)
+	// Check access first: once the zip streams, an error can't be sent.
+	name, err := s.Missions.ArchiveName(r.PathValue("name"), c)
 	if err != nil {
 		s.missionError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	w.Write(data)
+	if _, err := s.Missions.Archive(r.PathValue("name"), c, w); err != nil {
+		s.Log.Warn("mission archive", "mission", r.PathValue("name"), "err", err)
+	}
 }
 
 func (s *Server) missionCoT(w http.ResponseWriter, r *http.Request, c mission.Caller) {

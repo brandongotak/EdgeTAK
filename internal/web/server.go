@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -159,6 +160,9 @@ type identity struct {
 	Session   bool   // authenticated via admin console cookie
 	APIKey    string // the name of the API key it authenticated with
 	ReadOnly  bool   // a read-only API key: GET and HEAD only
+	// Ambient: a client certificate or basic auth, which a browser sends
+	// by itself, even with requests other sites make it send.
+	Ambient bool
 }
 
 // Handler returns the HTTP handler. tlsListener reports whether it is served
@@ -249,6 +253,11 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 		// addresses from links followed out of it.
 		rec.Header().Set("X-Frame-Options", "DENY")
 		rec.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/Marti/") {
+			// TAK API answers carry device data (CoT XML, files): opened in
+			// a browser they must not run script on the console's origin.
+			rec.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
+		}
 		rec.Header().Set("Referrer-Policy", "same-origin")
 		if s.AddressRefused(r.RemoteAddr) {
 			http.Error(rec, "refused", http.StatusForbidden)
@@ -370,7 +379,11 @@ func (s *Server) identify(r *http.Request) *identity {
 		if s.Store.IsRevoked(pki.SerialHex(leaf)) {
 			return nil
 		}
-		return s.userIdentity(leaf.Subject.CommonName)
+		id := s.userIdentity(leaf.Subject.CommonName)
+		if id != nil {
+			id.Ambient = true
+		}
+		return id
 	}
 	if id, ok := s.apiKeyIdentity(r); id != nil || !ok {
 		return id
@@ -385,7 +398,9 @@ func (s *Server) identify(r *http.Request) *identity {
 		if err != nil {
 			return nil
 		}
-		return s.fromUser(u)
+		id := s.fromUser(u)
+		id.Ambient = true
+		return id
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		sess, ok := s.lookupSession(&s.sessMu, s.sessions, c.Value, true)
@@ -408,6 +423,21 @@ func (s *Server) identify(r *http.Request) *identity {
 const readOnlyKey = "this API key is read-only"
 
 func safeMethod(m string) bool { return m == http.MethodGet || m == http.MethodHead }
+
+// crossSiteSendable reports whether another site could have made the
+// browser send this state-changing request: a POST without the console's
+// header or a JSON body. (PUT, DELETE, custom headers and JSON all need a
+// CORS preflight, which EdgeTAK never grants.)
+func crossSiteSendable(r *http.Request) bool {
+	if safeMethod(r.Method) || r.Method == http.MethodOptions || r.Header.Get(csrfHeader) != "" {
+		return false
+	}
+	if r.Method != http.MethodPost {
+		return false
+	}
+	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return mt != "application/json"
+}
 
 // userIdentity builds an identity for a certificate CN or session user. CNs
 // signed by our CA that are not in the user table get the anonymous group.
@@ -493,6 +523,10 @@ func (s *Server) adminIdentity(w http.ResponseWriter, r *http.Request) *identity
 	}
 	if id.ReadOnly && !safeMethod(r.Method) {
 		jsonError(w, http.StatusForbidden, readOnlyKey)
+		return nil
+	}
+	if id.Ambient && crossSiteSendable(r) {
+		jsonError(w, http.StatusForbidden, "send the "+csrfHeader+" header or a JSON body with this request")
 		return nil
 	}
 	// A password alone (basic auth, OAuth token, device certificate) must

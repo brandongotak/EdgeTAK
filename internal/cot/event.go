@@ -102,6 +102,14 @@ func (e *Event) Dests() []Dest { return e.Detail.dests }
 // IsStale reports whether the event's stale time has passed.
 func (e *Event) IsStale(now time.Time) bool { return !e.Stale.IsZero() && now.After(e.Stale) }
 
+// Size estimates the event's encoded size without encoding it.
+func (e *Event) Size() int {
+	e.mu.Lock()
+	n := max(len(e.raw), len(e.xmlBuf), len(e.protoBuf))
+	e.mu.Unlock()
+	return max(n, len(e.Detail.XML)+256)
+}
+
 // XML returns the event encoded as CoT XML (without an XML declaration).
 func (e *Event) XML() []byte {
 	e.mu.Lock()
@@ -155,12 +163,21 @@ type xmlEvent struct {
 // ErrNotEvent is returned when XML does not contain a CoT <event>.
 var ErrNotEvent = errors.New("cot: not an event")
 
+// ErrTrailing is returned for XML with more after its event.
+var ErrTrailing = errors.New("cot: more than one event")
+
 // ParseXML parses a single CoT XML event. The input is retained as the
 // event's raw encoding, so callers must not reuse the slice.
 func ParseXML(data []byte) (*Event, error) {
 	var x xmlEvent
-	if err := xml.Unmarshal(data, &x); err != nil {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	if err := d.Decode(&x); err != nil {
 		return nil, fmt.Errorf("cot: %w", err)
+	}
+	// One event only: data is forwarded as it is, so anything after the
+	// event would reach devices without the server having seen it.
+	if len(bytes.TrimSpace(data[d.InputOffset():])) > 0 {
+		return nil, ErrTrailing
 	}
 	if x.UID == "" || x.Type == "" {
 		return nil, ErrNotEvent

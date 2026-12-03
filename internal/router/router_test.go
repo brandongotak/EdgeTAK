@@ -3,6 +3,7 @@ package router
 import (
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,5 +96,77 @@ func TestTapGroupsAndReplay(t *testing.T) {
 	r.Register(d)
 	if g := got(d); len(g) != 0 {
 		t.Errorf("a removed tap's trackers are still replayed: %v", g)
+	}
+}
+
+const selfSA = `<event version="2.0" uid="ANDROID-victim" type="a-f-G-U-C" how="m-g" time="2026-10-26T00:00:00Z" start="2026-10-26T00:00:00Z" stale="2099-01-01T00:00:00Z"><point lat="1" lon="2" hae="0" ce="9" le="9"/><detail><contact callsign="V" endpoint="*:-1:stcp"/><takv platform="ATAK-CIV" version="5.7"/></detail></event>`
+
+const toMission = `<event version="2.0" uid="m-1" type="b-m-p-s-m" how="h-g-i-g-o" time="2026-10-26T00:00:00Z" start="2026-10-26T00:00:00Z" stale="2099-01-01T00:00:00Z"><point lat="1" lon="2" hae="0" ce="9" le="9"/><detail><marti><dest mission="ops"/></marti></detail></event>`
+
+// A device can't take over a UID another user is connected with, and
+// mission traffic only goes to the user who subscribed with the UID.
+func TestUIDClaimAndMissionRecipients(t *testing.T) {
+	r := New(slog.New(slog.NewTextHandler(io.Discard, nil)), false)
+	var resolvedGroups []string
+	r.SetMissionResolver(func(src *Client, groups []string, mission string) []MissionRecipient {
+		resolvedGroups = groups
+		return []MissionRecipient{{UID: "ANDROID-victim", Username: "victim"}}
+	})
+	victim := NewClient("v", "tls", "victim", []string{"A"}, []string{"A"}, nil)
+	thief := NewClient("t", "tls", "thief", []string{"B"}, []string{"B"}, nil)
+	sender := NewClient("s", "tls", "sender", []string{"A"}, []string{"A"}, nil)
+	for _, c := range []*Client{victim, thief, sender} {
+		r.Register(c)
+	}
+	victim.Observe(event(t, selfSA))
+	thief.Observe(event(t, selfSA))
+	if uid, _ := thief.Identity(); uid != "" {
+		t.Errorf("thief took over the victim's UID")
+	}
+	// The same user reconnecting (the old connection not yet gone) may.
+	again := NewClient("v2", "tls", "victim", []string{"A"}, []string{"A"}, nil)
+	r.Register(again)
+	again.Observe(event(t, selfSA))
+	if uid, _ := again.Identity(); uid != "ANDROID-victim" {
+		t.Errorf("the victim's second connection has UID %q", uid)
+	}
+	got(victim)
+	got(thief)
+	got(again)
+
+	r.Route(sender, event(t, toMission))
+	if g := got(victim); len(g) != 1 {
+		t.Errorf("subscriber got %v", g)
+	}
+	if len(resolvedGroups) != 1 || resolvedGroups[0] != "A" {
+		t.Errorf("resolver was told groups %v", resolvedGroups)
+	}
+
+	// Victim gone: a thief claiming the UID now still gets nothing.
+	r.Unregister(victim)
+	r.Unregister(again)
+	thief2 := NewClient("t2", "tls", "thief", []string{"B"}, []string{"B"}, nil)
+	r.Register(thief2)
+	thief2.Observe(event(t, selfSA))
+	r.Route(sender, event(t, toMission))
+	if g := got(thief2); len(g) != 0 {
+		t.Errorf("another user with the subscriber's UID got %v", g)
+	}
+}
+
+// A client that falls behind is sent fewer big events.
+func TestSlowClientDropsBigEvents(t *testing.T) {
+	c := NewClient("c", "tls", "c", []string{"A"}, []string{"A"}, nil)
+	small := event(t, tracker)
+	big := event(t, strings.Replace(tracker, `<contact callsign="T1"/>`, `<contact callsign="T1"/><remarks>`+strings.Repeat("x", 300<<10)+`</remarks>`, 1))
+	for range 20 {
+		c.Send(small)
+	}
+	c.Send(big)
+	if n := len(c.Queue()); n != 20 {
+		t.Errorf("queued %d, want the big event dropped", n)
+	}
+	if c.Dropped.Load() != 1 {
+		t.Errorf("dropped = %d", c.Dropped.Load())
 	}
 }

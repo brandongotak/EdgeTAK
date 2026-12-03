@@ -15,15 +15,27 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/cot"
 )
 
-// MissionResolver returns the client UIDs subscribed to a mission that src
-// may deliver to. Recipients it returns bypass the group check because
-// mission membership already enforced it.
-type MissionResolver func(src *Client, mission string) []string
+// MissionResolver returns the subscribers of a mission that src (nil for
+// server-injected events, sent to groups) may deliver to. Recipients it
+// returns bypass the group check because mission membership already
+// enforced it.
+type MissionResolver func(src *Client, groups []string, mission string) []MissionRecipient
+
+// MissionRecipient is a mission subscriber: a device UID, and the user it
+// subscribed as. A client claiming the UID as another user doesn't get the
+// mission's traffic.
+type MissionRecipient struct {
+	UID      string
+	Username string
+}
 
 // Hook inspects (and may modify) an event before it is routed. Returning
 // false drops the event. Hooks are the extension point for plugins. src is
 // nil for events injected by the server.
 type Hook func(src *Client, ev *cot.Event) bool
+
+// GroupHook is a Hook that is also told the groups the event goes to.
+type GroupHook func(src *Client, groups []string, ev *cot.Event) bool
 
 type Router struct {
 	log          *slog.Logger
@@ -33,7 +45,7 @@ type Router struct {
 	clients  map[uint64]*Client
 	taps     map[uint64]*Client // extensions (see AddTap)
 	tapSA    map[string]tapPos  // latest position of each UID a tap sent
-	hooks    []Hook
+	hooks    []GroupHook
 	missions MissionResolver
 	presence func() *cot.Event // server-originated event every new client receives
 	onJoin   []func(*Client)   // called for every new client after presence and replay
@@ -85,6 +97,11 @@ func New(log *slog.Logger, sendLatestSA bool) *Router {
 
 // AddHook registers a hook; hooks run in registration order.
 func (r *Router) AddHook(h Hook) {
+	r.AddGroupHook(func(src *Client, _ []string, ev *cot.Event) bool { return h(src, ev) })
+}
+
+// AddGroupHook registers a GroupHook; it runs in order with the hooks.
+func (r *Router) AddGroupHook(h GroupHook) {
 	r.mu.Lock()
 	r.hooks = append(r.hooks, h)
 	r.mu.Unlock()
@@ -116,6 +133,7 @@ func (r *Router) SendTo(ev *cot.Event, uids, callsigns []string) {
 // Register adds a connected client and replays the latest SA of visible peers.
 func (r *Router) Register(c *Client) {
 	c.ID = r.nextID.Add(1)
+	c.claim = r.claimUID
 	r.mu.Lock()
 	r.clients[c.ID] = c
 	presence, onJoin := r.presence, r.onJoin
@@ -131,6 +149,27 @@ func (r *Router) Register(c *Client) {
 	}
 	r.log.Info("client connected", "id", c.ID, "remote", c.Remote, "user", c.Username, "transport", c.Transport,
 		"groups_in", c.InGroups(), "groups_out", c.OutGroups())
+}
+
+// claimUID reports whether c may use uid: no client of another user is
+// connected with it.
+func (r *Router) claimUID(c *Client, uid string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, o := range r.clients {
+		if o == c || o.Username == c.Username {
+			continue
+		}
+		if ouid, _ := o.Identity(); ouid == uid {
+			if c.uidWarned.Swap(true) {
+				return false // said so already for this connection
+			}
+			r.log.Warn("client claimed a UID another user is connected with; ignoring its identity",
+				"uid", uid, "user", c.Username, "remote", c.Remote, "holder", o.Username)
+			return false
+		}
+	}
+	return true
 }
 
 // replayTo sends c the latest SA of every peer whose traffic it may see.
@@ -232,12 +271,13 @@ func (r *Router) deliver(src *Client, groups []string, ev *cot.Event) {
 	hooks, resolve := r.hooks, r.missions
 	r.mu.RUnlock()
 	for _, h := range hooks {
-		if !h(src, ev) {
+		if !h(src, groups, ev) {
 			return
 		}
 	}
 
-	var uids, callsigns, missionUIDs []string
+	var uids, callsigns []string
+	var missionTo []MissionRecipient
 	missionDest := false
 	for _, d := range ev.Dests() {
 		if d.UID != "" {
@@ -249,7 +289,7 @@ func (r *Router) deliver(src *Client, groups []string, ev *cot.Event) {
 		if d.Mission != "" {
 			missionDest = true
 			if resolve != nil {
-				missionUIDs = append(missionUIDs, resolve(src, d.Mission)...)
+				missionTo = append(missionTo, resolve(src, groups, d.Mission)...)
 			}
 		}
 	}
@@ -269,7 +309,9 @@ func (r *Router) deliver(src *Client, groups []string, ev *cot.Event) {
 		}
 		uid, cs := c.Identity()
 		switch {
-		case uid != "" && slices.Contains(missionUIDs, uid):
+		case uid != "" && slices.ContainsFunc(missionTo, func(m MissionRecipient) bool {
+			return m.UID == uid && (m.Username == "" || m.Username == c.Username)
+		}):
 			c.Send(ev)
 		case sharesGroup(groups, c.InGroups()) && (slices.Contains(uids, uid) || slices.Contains(callsigns, cs)):
 			c.Send(ev)
@@ -428,6 +470,8 @@ type Client struct {
 	groupsIn  []string // receives traffic sent to these groups
 	groupsOut []string // its own traffic goes to these groups
 	uid       string
+	claim     func(c *Client, uid string) bool // set by Register
+	uidWarned atomic.Bool
 	callsign  string
 	lastSA    *cot.Event
 	lastSAAt  time.Time // when lastSA arrived (the device's own clock may be off)
@@ -468,6 +512,15 @@ func (c *Client) SetGroups(in, out []string) {
 // Send queues ev without blocking; events are dropped for clients that
 // cannot keep up so one slow link never stalls the router.
 func (c *Client) Send(ev *cot.Event) {
+	// A client falling behind gets fewer big events, so a slow or stalled
+	// reader can't hold thousands of large messages in memory (it is cut
+	// off after 30 s of not reading).
+	if q := len(c.queue); q > 8 {
+		if size := ev.Size(); size > 256<<10 || (q > 256 && size > 16<<10) {
+			c.Dropped.Add(1)
+			return
+		}
+	}
 	select {
 	case c.queue <- ev:
 	case <-c.closed:
@@ -495,15 +548,25 @@ func (c *Client) Close() {
 // The first self-report (an a-* event with a callsign and device info)
 // establishes the client's UID.
 func (c *Client) Observe(ev *cot.Event) {
+	if !strings.HasPrefix(ev.Type, "a-") {
+		c.mu.Lock()
+		c.lastSeen = time.Now()
+		c.mu.Unlock()
+		return
+	}
+	c.mu.RLock()
+	unset, claim := c.uid == "", c.claim
+	c.mu.RUnlock()
+	// A UID another user is connected with can't be taken over: directed
+	// and mission traffic for it would go to this client. (Checked without
+	// c.mu: the router locks clients while holding its own lock.)
+	refused := unset && claim != nil && !claim(c, ev.UID)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.lastSeen = time.Now()
-	if !strings.HasPrefix(ev.Type, "a-") {
-		return
-	}
 	if c.uid == "" {
 		d := ev.Detail
-		if d.Contact == nil || d.Contact.Callsign == "" || (d.Takv == nil && d.Contact.Endpoint == "") {
+		if refused || d.Contact == nil || d.Contact.Callsign == "" || (d.Takv == nil && d.Contact.Endpoint == "") {
 			return
 		}
 		c.uid = ev.UID

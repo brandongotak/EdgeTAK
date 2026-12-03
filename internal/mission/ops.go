@@ -367,8 +367,15 @@ func (s *Service) AddContents(name string, c Caller, hashes, uids []string) (map
 		if h == "" || m.HasHash(h) {
 			continue
 		}
-		if _, ok := s.store.Package(h); !ok {
+		p, ok := s.store.Package(h)
+		if !ok {
 			s.log.Warn("mission content references unknown file", "mission", m.Name, "hash", h)
+			continue
+		}
+		// Only a file the caller can already see: adding one to a mission
+		// would let everyone in it download the file.
+		if !c.Admin && !sharesGroup(p.Groups, c.Groups) && !s.readableHash(h, c) {
+			s.log.Warn("mission content: caller can't see that file", "mission", m.Name, "hash", h, "user", c.Username)
 			continue
 		}
 		m.Contents = append(m.Contents, ContentItem{Hash: h, Timestamp: now, CreatorUID: c.ClientUID})
@@ -379,7 +386,7 @@ func (s *Service) AddContents(name string, c Caller, hashes, uids []string) (map
 		if uid == "" || m.HasUID(uid) {
 			continue
 		}
-		s.addUID(m, uid, c.ClientUID, now)
+		s.addUID(m, uid, c, now)
 		changed = true
 	}
 	if changed {
@@ -390,10 +397,12 @@ func (s *Service) AddContents(name string, c Caller, hashes, uids []string) (map
 	return s.render(m, View{}), nil
 }
 
-// addUID adds a map item, using the latest CoT seen for it. Callers hold s.mu.
-func (s *Service) addUID(m *Mission, uid, creatorUID string, now time.Time) {
+// addUID adds a map item, using the latest CoT seen for it if c could see
+// it (its groups). Callers hold s.mu.
+func (s *Service) addUID(m *Mission, uid string, c Caller, now time.Time) {
+	creatorUID := c.ClientUID
 	var details *UIDDetails
-	if ev := s.latest.get(uid); ev != nil {
+	if ev, groups := s.latest.lookup(uid); ev != nil && (c.Admin || sharesGroup(groups, c.Groups)) {
 		details = uidDetails(ev)
 		m.CoT[uid] = string(ev.XML())
 	}
@@ -774,13 +783,9 @@ func (s *Service) CanReadHash(hash string, c Caller) bool {
 // hook watches routed events: it remembers the latest event per UID, keeps
 // mission CoT current, and adds items sent to <dest mission="..."/> to the
 // mission like the official server does.
-func (s *Service) hook(src *router.Client, ev *cot.Event) bool {
+func (s *Service) hook(src *router.Client, groups []string, ev *cot.Event) bool {
 	if cot.IsControl(ev.Type) || strings.HasPrefix(ev.Type, "t-x-m-") {
 		return true // must not take s.mu: these are injected while it is held
-	}
-	var groups []string
-	if src != nil {
-		groups = src.OutGroups()
 	}
 	s.latest.put(ev, groups)
 
@@ -794,7 +799,7 @@ func (s *Service) hook(src *router.Client, ev *cot.Event) bool {
 	defer s.mu.Unlock()
 	xml := ""
 	for _, m := range s.missions {
-		if m.HasUID(ev.UID) {
+		if m.HasUID(ev.UID) && s.mayUpdate(m, src, groups) {
 			if xml == "" {
 				xml = string(ev.XML())
 			}
@@ -814,7 +819,7 @@ func (s *Service) hook(src *router.Client, ev *cot.Event) bool {
 			continue
 		}
 		if !m.HasUID(ev.UID) {
-			s.addUID(m, ev.UID, c.ClientUID, now)
+			s.addUID(m, ev.UID, c, now)
 			m.CoT[ev.UID] = string(ev.XML())
 			if err := s.save(m); err != nil {
 				s.log.Error("save mission", "mission", m.Name, "err", err)
@@ -824,8 +829,35 @@ func (s *Service) hook(src *router.Client, ev *cot.Event) bool {
 	return true
 }
 
-// resolve returns the subscribers of a mission for the router.
-func (s *Service) resolve(src *router.Client, name string) []string {
+// mayUpdate reports whether an event from src, sent to groups, may replace
+// a mission item's CoT: one sent where the mission is (its groups), or by
+// someone who may write to it. Callers hold s.mu.
+func (s *Service) mayUpdate(m *Mission, src *router.Client, groups []string) bool {
+	if sharesGroup(groups, m.Groups) {
+		return true
+	}
+	if src == nil {
+		return m.Everyone
+	}
+	c := callerFor(src)
+	return (m.Everyone && !c.Anonymous) || Can(s.role(m, c), PermWrite)
+}
+
+// readableHash reports whether c can read a mission holding the file.
+// Callers hold s.mu.
+func (s *Service) readableHash(hash string, c Caller) bool {
+	for _, m := range s.missions {
+		if m.HasHash(hash) && Can(s.role(m, c), PermRead) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolve returns the subscribers of a mission for the router: for a
+// client, if it has a role in the mission; for an event the server injects
+// (federation, alerts), if it goes where the mission is.
+func (s *Service) resolve(src *router.Client, groups []string, name string) []router.MissionRecipient {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	m, ok := s.get(name)
@@ -835,7 +867,27 @@ func (s *Service) resolve(src *router.Client, name string) []string {
 	if src != nil && s.role(m, callerFor(src)) == "" {
 		return nil
 	}
-	return subscriberUIDs(m)
+	if src == nil && !m.Everyone && !sharesGroup(groups, m.Groups) {
+		return nil
+	}
+	out := make([]router.MissionRecipient, 0, len(m.Subscriptions))
+	for _, uid := range subscriberUIDs(m) {
+		user := m.Subscriptions[uid].Username
+		if user == "anonymous" {
+			user = "" // anonymous streaming clients have no name
+		}
+		out = append(out, router.MissionRecipient{UID: uid, Username: user})
+	}
+	return out
+}
+
+func sharesGroup(a, b []string) bool {
+	for _, g := range a {
+		if slices.Contains(b, g) {
+			return true
+		}
+	}
+	return false
 }
 
 func callerFor(c *router.Client) Caller {

@@ -29,8 +29,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -60,6 +62,11 @@ type Manager struct {
 	DownloadBase string
 	// Checksums replaces the pinned checksums (tests).
 	Checksums map[string]string
+	// LocalPorts are EdgeTAK's own ports. Tunnels to them get the PROXY
+	// protocol header, which EdgeTAK reads for the client's address.
+	LocalPorts func() []string
+
+	proxyHeader atomic.Bool // frpc runs with the header on (some tunnel)
 
 	mu         sync.Mutex
 	enabled    bool
@@ -181,6 +188,7 @@ func (m *Manager) start() error {
 	if err != nil {
 		return err
 	}
+	cfg = m.runConfig(bin, cfg)
 	cmd := exec.Command(bin, "-c", cfg)
 	cmd.Dir = m.Dir
 	out, err := cmd.StdoutPipe()
@@ -231,6 +239,99 @@ func (m *Manager) note(line string) {
 	if len(m.lines) > logLines {
 		m.lines = m.lines[len(m.lines)-logLines:]
 	}
+}
+
+// SendsProxyHeader reports whether frpc runs with the PROXY protocol header
+// on for EdgeTAK's ports, so connections from it carry the client address.
+func (m *Manager) SendsProxyHeader() bool { return m.proxyHeader.Load() }
+
+// runConfig writes the config frpc runs with: the saved one, with the PROXY
+// protocol header turned on for the tunnels to EdgeTAK's ports. Without it
+// every remote client would look like 127.0.0.1 (this machine), which
+// sign-in lockout and address rules let through. It returns the saved
+// config if there is nothing to change or frpc rejects the change.
+func (m *Manager) runConfig(bin, saved string) string {
+	m.proxyHeader.Store(false)
+	if m.LocalPorts == nil {
+		return saved
+	}
+	b, err := os.ReadFile(saved)
+	if err != nil {
+		return saved
+	}
+	out, n := addProxyProtocol(string(b), m.LocalPorts())
+	if n == 0 {
+		return saved
+	}
+	run := filepath.Join(filepath.Dir(saved), "frpc.run.toml")
+	if err := os.WriteFile(run, []byte(out), 0o600); err != nil {
+		return saved
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if res, err := exec.CommandContext(ctx, bin, "verify", "-c", run).CombinedOutput(); err != nil {
+		if m.Log != nil {
+			m.Log.Warn("frpc rejected the config with client addresses turned on; remote clients will all look like 127.0.0.1",
+				"err", strings.TrimSpace(lastLine(string(res))))
+		}
+		return saved
+	}
+	m.proxyHeader.Store(true)
+	return run
+}
+
+var (
+	reLocalPort = regexp.MustCompile(`^\s*localPort\s*=\s*(\d+)`)
+	// transport = { ... }: an inline table can't take another key.
+	reTransportTable = regexp.MustCompile(`^transport\s*=`)
+	reLocalIP        = regexp.MustCompile(`^\s*localIP\s*=\s*["']([^"']*)["']`)
+)
+
+// addProxyProtocol turns on the PROXY protocol header (v2) for each
+// [[proxies]] tunnel to one of ports on this machine that doesn't set its
+// transport options itself. It returns the config and how many it changed.
+func addProxyProtocol(cfg string, ports []string) (string, int) {
+	lines := strings.Split(cfg, "\n")
+	type block struct{ start, end int }
+	var blocks []block
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(t, "[") {
+			continue
+		}
+		if len(blocks) > 0 && blocks[len(blocks)-1].end == -1 && !strings.HasPrefix(t, "[proxies.") {
+			blocks[len(blocks)-1].end = i
+		}
+		if strings.HasPrefix(t, "[[proxies]]") {
+			blocks = append(blocks, block{i, -1})
+		}
+	}
+	if len(blocks) > 0 && blocks[len(blocks)-1].end == -1 {
+		blocks[len(blocks)-1].end = len(lines)
+	}
+	n := 0
+	for k := len(blocks) - 1; k >= 0; k-- {
+		b := blocks[k]
+		port, ip, own := "", "127.0.0.1", false
+		for _, l := range lines[b.start+1 : b.end] {
+			t := strings.TrimSpace(l)
+			if strings.HasPrefix(t, "[proxies.transport]") || reTransportTable.MatchString(t) || strings.Contains(t, "proxyProtocolVersion") {
+				own = true
+			}
+			if mm := reLocalPort.FindStringSubmatch(l); mm != nil {
+				port = mm[1]
+			}
+			if mm := reLocalIP.FindStringSubmatch(l); mm != nil {
+				ip = mm[1]
+			}
+		}
+		if own || port == "" || !slices.Contains(ports, port) || (ip != "127.0.0.1" && ip != "localhost" && ip != "::1") {
+			continue
+		}
+		lines = slices.Insert(lines, b.start+1, `transport.proxyProtocolVersion = "v2" # added by EdgeTAK: client addresses`)
+		n++
+	}
+	return strings.Join(lines, "\n"), n
 }
 
 func (m *Manager) stop() {

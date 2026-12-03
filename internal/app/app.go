@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +36,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/mesh"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
+	"github.com/brandongotak/EdgeTAK/internal/proxyproto"
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
 	"github.com/brandongotak/EdgeTAK/internal/router"
 	"github.com/brandongotak/EdgeTAK/internal/store"
@@ -83,7 +86,16 @@ type App struct {
 // New opens the data directory, creating the CA, server certificate and an
 // initial administrator on first run.
 func New(cfg config.Config, dataDir, version string, log *slog.Logger) (*App, error) {
-	a := &App{Cfg: cfg, DataDir: dataDir, Log: log, Version: version, Addrs: map[string]string{}, Listen: net.Listen}
+	a := &App{Cfg: cfg, DataDir: dataDir, Log: log, Version: version, Addrs: map[string]string{}}
+	// Remote-access connections (frpc, on this machine) say who the client
+	// is in a PROXY protocol header.
+	a.Listen = func(network, addr string) (net.Listener, error) {
+		ln, err := net.Listen(network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return proxyproto.Wrap(ln, func() bool { return a.frp != nil && a.frp.SendsProxyHeader() }), nil
+	}
 	if a.Cfg.PublicHost == "" {
 		a.Cfg.PublicHost = pki.PrimaryIP()
 		if a.Cfg.PublicHost == "" {
@@ -391,6 +403,15 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 		ws.SimDial = func(_ context.Context, _, addr string) (net.Conn, error) { return a.Dial(addr) }
 	}
 	a.frp.Log = a.Log.With("component", "frpc")
+	ownPorts := []string{}
+	for _, addr := range a.Addrs {
+		if p := port(addr); p != "" && p != "0" {
+			ownPorts = append(ownPorts, p)
+		}
+	}
+	a.frp.LocalPorts = func() []string {
+		return append(slices.Clone(ownPorts), strconv.Itoa(a.Store.FederationSettings().ListenPort))
+	}
 	ws.FRP = a.frp
 	go a.frp.Run(ctx, a.Store.FRPEnabled())
 	ws.Mesh = &mesh.Bridge{Router: a.Router, Log: a.Log.With("component", "mesh"), AnonGroup: a.Cfg.AnonymousGroup,

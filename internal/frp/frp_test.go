@@ -189,3 +189,57 @@ func TestRelativeDataDir(t *testing.T) {
 	}
 	m.SetEnabled(false)
 }
+
+func TestAddProxyProtocol(t *testing.T) {
+	cfg := `serverAddr = "frp.example.com"
+serverPort = 7000
+
+[[proxies]]
+name = "edge-streaming"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8089
+remotePort = 8089
+
+[[proxies]]
+name = "edge-api"
+type = "tcp"
+localPort = 8443
+remotePort = 8443
+transport.useEncryption = true
+
+[[proxies]]
+name = "own-transport"
+type = "tcp"
+localPort = 8446
+remotePort = 8446
+[proxies.transport]
+useCompression = true
+
+[[proxies]]
+name = "other-machine"
+type = "tcp"
+localIP = "192.168.1.20"
+localPort = 8089
+remotePort = 9089
+
+[[proxies]]
+name = "prosody"
+type = "tcp"
+localPort = 5222
+remotePort = 5222
+`
+	out, n := addProxyProtocol(cfg, []string{"8089", "8443", "8446"})
+	if n != 2 {
+		t.Fatalf("changed %d tunnels, want 2:\n%s", n, out)
+	}
+	blocks := strings.Split(out, "[[proxies]]")
+	for i, want := range []bool{false, true, true, false, false, false} {
+		if got := strings.Contains(blocks[i], "proxyProtocolVersion"); got != want {
+			t.Errorf("block %d header = %v, want %v:\n%s", i, got, want, blocks[i])
+		}
+	}
+	if _, n := addProxyProtocol(out, []string{"8089", "8443"}); n != 0 {
+		t.Errorf("added again to a config that has it: %d", n)
+	}
+}

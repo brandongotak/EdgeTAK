@@ -3,12 +3,14 @@ package stream
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
+	"sync"
 	"syscall"
 	"time"
 
@@ -33,6 +35,55 @@ type Server struct {
 	// Refuse reports whether to drop a connection from remote at once (the
 	// login protection deny list).
 	Refuse func(remote string) bool
+	// MaxConns and MaxPerAddr limit connections in all and from one
+	// address (not this machine); 0 means the defaults.
+	MaxConns, MaxPerAddr int
+
+	connMu sync.Mutex
+	conns  int
+	byAddr map[string]int
+}
+
+const (
+	defaultMaxConns   = 5000
+	defaultMaxPerAddr = 200
+)
+
+// admit counts a new connection from remote, or reports that it is one too
+// many. release undoes it.
+func (s *Server) admit(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	local := false
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		local = true
+	}
+	s.connMu.Lock()
+	defer s.connMu.Unlock()
+	if s.byAddr == nil {
+		s.byAddr = map[string]int{}
+	}
+	if s.conns >= cmp.Or(s.MaxConns, defaultMaxConns) || (!local && s.byAddr[host] >= cmp.Or(s.MaxPerAddr, defaultMaxPerAddr)) {
+		return false
+	}
+	s.conns++
+	s.byAddr[host]++
+	return true
+}
+
+func (s *Server) release(remote string) {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	s.connMu.Lock()
+	defer s.connMu.Unlock()
+	s.conns--
+	if s.byAddr[host]--; s.byAddr[host] <= 0 {
+		delete(s.byAddr, host)
+	}
 }
 
 // Serve accepts connections on ln until ctx is done. Pass a tls.Listener for
@@ -52,7 +103,16 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, transport string) e
 			}
 			return err
 		}
-		go s.handle(ctx, conn, transport)
+		remote := conn.RemoteAddr().String()
+		if !s.admit(remote) {
+			s.Log.Warn("too many streaming connections; refusing one", "remote", remote)
+			conn.Close()
+			continue
+		}
+		go func() {
+			defer s.release(remote)
+			s.handle(ctx, conn, transport)
+		}()
 	}
 }
 
