@@ -16,6 +16,7 @@
   <h3>Suggerimenti</h3>
   <ul>
     <li>La mappa accanto a ogni pagina mostra i dispositivi in tempo reale. <em>Mappa</em> nella barra superiore la mostra o la nasconde.</li>
+    <li><em>3D</em> sulla mappa la inclina sul rilievo, con la mappa di base e i dispositivi. Il rilievo viene dalle <a data-help="elevation">tessere di elevazione</a> di questo server, quindi funziona senza internet; scegli <em>Pubblica (internet)</em> dove non ce ne sono. <em>Altezza</em> esagera il rilievo, e <em>3D</em> di nuovo torna alla mappa piatta, che mantiene gli altri livelli, la cronologia e il disegno.</li>
     <li>I tuoi dispositivi, certificati e password sono in <em>Il mio account</em>.</li>
     <li>Il pulsante del tema nella barra superiore passa tra <em>Auto</em> (l'impostazione chiara o scura del tuo dispositivo), <em>Chiaro</em> e <em>Scuro</em>.</li>
     <li>Ogni modifica che fai viene registrata nel <a data-goto="audit">Registro di controllo</a>.</li>
@@ -179,6 +180,7 @@
     <li><strong>Download automatici:</strong> ATAK scarica da solo le tessere di livello 0 man mano che la mappa si sposta, di norma da tak.gov. Spunta <em>I dispositivi scaricano l'elevazione da questo server</em> e i dispositivi le ottengono da EdgeTAK, senza altro accesso a internet. Serve Let's Encrypt attivo (Impostazioni), perché ATAK scarica l'elevazione solo da server considerati attendibili dal telefono stesso. I dispositivi ricevono l'impostazione alla prossima connessione; togliendo la spunta tornano a tak.gov.</li>
     <li><strong>Invia tessere ai dispositivi:</strong> i livelli 1 e 2 (o 0) partono come pacchetto dati che ATAK importa come elevazione, ai gruppi scelti e, se vuoi, solo per l'area della vista della mappa. Funziona su qualsiasi server e resta in Pacchetti dati per i dispositivi spenti.</li>
     <li><strong>Mostra la copertura sulla mappa</strong> evidenzia le tessere presenti (viola livello 0, blu livello 1, verde livello 2).</li>
+    <li><strong>Mappa 3D:</strong> la vista 3D della console disegna il rilievo da queste tessere, con il livello più dettagliato disponibile per ogni luogo. I luoghi senza tessere appaiono al livello del mare.</li>
   </ul>
 </article>
 

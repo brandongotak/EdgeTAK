@@ -16,6 +16,7 @@
   <h3>Astuces</h3>
   <ul>
     <li>La carte à côté de chaque page montre les appareils en direct. <em>Carte</em> dans la barre du haut l'affiche ou la masque.</li>
+    <li><em>3D</em> sur la carte l'incline au-dessus du relief, avec le fond de carte et les appareils. Le relief vient des <a data-help="elevation">tuiles d'élévation</a> de ce serveur, donc il fonctionne sans internet ; choisissez <em>Publique (internet)</em> là où aucune n'est chargée. <em>Hauteur</em> exagère le relief, et <em>3D</em> à nouveau revient à la carte plate, qui garde les autres couches, l'historique et le dessin.</li>
     <li>Vos propres appareils, certificats et mot de passe sont dans <em>Mon compte</em>.</li>
     <li>Le bouton de thème dans la barre du haut bascule entre <em>Auto</em> (le réglage clair ou sombre de votre appareil), <em>Clair</em> et <em>Sombre</em>.</li>
     <li>Chaque modification que vous faites est consignée dans le <a data-goto="audit">Journal d'audit</a>.</li>
@@ -179,6 +180,7 @@
     <li><strong>Téléchargements automatiques :</strong> ATAK récupère lui-même les tuiles de niveau 0 au fil des déplacements de la carte, normalement depuis tak.gov. Cochez <em>Les appareils téléchargent l'élévation depuis ce serveur</em> et les appareils les obtiennent d'EdgeTAK, sans autre accès à internet. Il faut Let's Encrypt (Réglages), car ATAK ne télécharge l'élévation que depuis des serveurs auxquels le téléphone fait lui-même confiance. Les appareils reçoivent le réglage à leur prochaine connexion ; décocher les renvoie vers tak.gov.</li>
     <li><strong>Envoyer des tuiles aux appareils :</strong> les niveaux 1 et 2 (ou 0) partent sous forme de paquet de données qu'ATAK importe comme élévation, vers les groupes choisis et, si vous le voulez, seulement pour la zone de la vue de la carte. Cela fonctionne sur tout serveur et reste dans Paquets de données pour les appareils éteints.</li>
     <li><strong>Afficher la couverture sur la carte</strong> entoure les tuiles détenues (violet niveau 0, bleu niveau 1, vert niveau 2).</li>
+    <li><strong>Carte 3D :</strong> la vue 3D de la console dessine son relief à partir de ces tuiles, au niveau le plus détaillé disponible pour chaque endroit. Les endroits sans tuiles sont affichés au niveau de la mer.</li>
   </ul>
 </article>
 

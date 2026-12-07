@@ -2687,5 +2687,15 @@
  "Versions offered: {0}. A device picks one at or above its own with Check Versions and then sees the builds for it, for example to move to a newer ATAK.": "Versioni offerte: {0}. Un dispositivo ne sceglie una uguale o superiore alla propria con Check Versions e poi vede le build per quella, per esempio per passare a un ATAK più recente.",
  "No plugins here say which ATAK version they are built for yet, so there are no versions to offer.": "Nessun plugin qui indica ancora per quale versione di ATAK è fatto, quindi non ci sono versioni da offrire.",
  "Devices can now choose an ATAK version with Check Versions": "Ora i dispositivi possono scegliere una versione di ATAK con Check Versions",
- "Devices get the list for their own ATAK version again": "I dispositivi ricevono di nuovo l'elenco per la propria versione di ATAK"
+ "Devices get the list for their own ATAK version again": "I dispositivi ricevono di nuovo l'elenco per la propria versione di ATAK",
+ "Tilted view with terrain": "Vista inclinata con rilievo",
+ "This server (DTED)": "Questo server (DTED)",
+ "Public (internet)": "Pubblica (internet)",
+ "Height": "Altezza",
+ "Height exaggeration": "Esagerazione dell'altezza",
+ "Hillshade": "Ombreggiatura del rilievo",
+ "No elevation is loaded on this server, so the ground is flat. Upload DTED under Data → Elevation, or choose public elevation.": "Su questo server non ci sono dati di elevazione, quindi il terreno è piatto. Carica i DTED in Dati → Elevazione oppure scegli l'elevazione pubblica.",
+ "The 3D map library could not be loaded": "Impossibile caricare la libreria della mappa 3D",
+ "Elevation unavailable": "Elevazione non disponibile",
+ "3D needs WebGL, which this browser has turned off": "Il 3D richiede WebGL, disattivato in questo browser"
 }

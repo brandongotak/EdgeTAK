@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -42,7 +43,11 @@ type Tile struct {
 type Store struct {
 	Dir string
 	mu  sync.Mutex
+	gen atomic.Int64 // bumped when tiles change, for the terrain cache
 }
+
+// Generation changes whenever a tile is added or removed.
+func (s *Store) Generation() int64 { return s.gen.Load() }
 
 // RelPath is ATAK's name for a tile: RelPath(2, 30, -73) = "w073/n30.dt2".
 func RelPath(level, lat, lon int) string {
@@ -160,6 +165,7 @@ func (s *Store) Add(data []byte) (string, error) {
 	if err := os.WriteFile(tmp, data, 0o640); err != nil {
 		return "", err
 	}
+	defer s.gen.Add(1)
 	return rel, os.Rename(tmp, dst)
 }
 
@@ -263,6 +269,7 @@ func (s *Store) Delete(rel string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.gen.Add(1)
 	err := os.Remove(filepath.Join(s.Dir, filepath.FromSlash(rel)))
 	os.Remove(filepath.Dir(filepath.Join(s.Dir, filepath.FromSlash(rel)))) // the folder, once empty
 	return err

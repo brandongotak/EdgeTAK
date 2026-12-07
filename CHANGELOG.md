@@ -10,6 +10,23 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.21.0-rc.1 (2026-12-06)
+
+**3D map.** **3D** on the console map tilts it over the terrain, with the
+chosen base map and live devices on it. The terrain is drawn from the
+server's own DTED (Data → Elevation), so it works with no internet; places
+without tiles are at sea level. **Public (internet)** uses AWS Terrain Tiles
+instead, for areas with no DTED loaded. Height can be exaggerated up to 3×,
+and hillshade turned on or off. Other layers, history and drawing stay on
+the flat map. The 3D library (MapLibre GL) loads only when 3D is first
+opened.
+
+**Fixes.** In Spanish, French, German and Italian, choosing a base map from
+the map's list, a built-in map under Map sources, or a report filter didn't
+work, because the translated name was taken for the map's own name.
+
+A pre-release.
+
 ## v1.20.0 (2026-12-03)
 
 **AI.** Server → AI connects a language model: Claude (with an Anthropic

@@ -1319,7 +1319,8 @@ function buildLayers() {
   layersControl = L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'topright' }).addTo(map);
   rebuildingLayers = false;
 
-  $('#basemap').innerHTML = Object.keys(baseLayers).map((n) => `<option>${esc(n)}</option>`).join('');
+  // Values stay English: the translation runtime changes the option text.
+  $('#basemap').innerHTML = Object.keys(baseLayers).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
   $('#basemap').value = baseLayers[activeBase] ? activeBase : 'Streets';
 }
 
@@ -1327,6 +1328,7 @@ $('#basemap').addEventListener('change', (e) => {
   for (const l of Object.values(baseLayers)) map.removeLayer(l);
   baseLayers[e.target.value].addTo(map);
   map.fire('baselayerchange', { name: e.target.value, layer: baseLayers[e.target.value] });
+  map3d?.setStyle(style3d());
 });
 
 async function refreshMap() {
@@ -1336,19 +1338,25 @@ async function refreshMap() {
   } catch { /* shown elsewhere */ }
 }
 
+// deviceLabel is a device's popup on the 2D and 3D maps.
+function deviceLabel(c) {
+  return `<strong>${esc(c.callsign)}</strong><br>${esc(c.team || '')} ${esc(c.role || '')}<br>` +
+    `<span class="mono">${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}</span>` +
+    `${c.speed ? `<br>${(c.speed * 3.6).toFixed(1)} km/h` : ''}${c.battery != null ? `<br>Battery ${c.battery}%` : ''}` +
+    `<br><span class="muted">${esc(c.username || 'anonymous')} · ${esc([c.platform, c.device].filter(Boolean).join(' '))}</span>`;
+}
+
 function updateMap(clients) {
   latestClients = clients;
   if (!map) return;
+  update3dDevices(clients);
   const withPos = clients.filter(hasPos);
   const seen = new Set();
   for (const c of withPos) {
     const key = c.uid || String(c.id);
     seen.add(key);
     const color = TEAM_COLORS[c.team] || '#4cc38a';
-    const label = `<strong>${esc(c.callsign)}</strong><br>${esc(c.team || '')} ${esc(c.role || '')}<br>` +
-      `<span class="mono">${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}</span>` +
-      `${c.speed ? `<br>${(c.speed * 3.6).toFixed(1)} km/h` : ''}${c.battery != null ? `<br>Battery ${c.battery}%` : ''}` +
-      `<br><span class="muted">${esc(c.username || 'anonymous')} · ${esc([c.platform, c.device].filter(Boolean).join(' '))}</span>`;
+    const label = deviceLabel(c);
     let m = markers.get(key);
     if (!m) {
       m = L.circleMarker([c.lat, c.lon], { radius: 8, weight: 2, color: '#000', fillOpacity: 0.9, className: 'live-device' }).addTo(devicesLayer);
@@ -1373,6 +1381,11 @@ function fitDevices(explicit) {
     if (explicit) toast('No devices with a position yet');
     return;
   }
+  if (map3d) {
+    const b = L.latLngBounds(pts);
+    if (pts.length === 1) map3d.flyTo({ center: [pts[0][1], pts[0][0]], zoom: Math.max(map3d.getZoom(), 13) });
+    else map3d.fitBounds([[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]], { padding: 60, maxZoom: 15 });
+  }
   if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 14));
   else map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 16 });
   fittedOnce = true;
@@ -1387,7 +1400,190 @@ function focusClient(uid) {
   fittedOnce = true;
   map.setView(m.getLatLng(), Math.max(map.getZoom(), 15));
   m.openPopup();
+  const m3 = map3dMarkers.get(uid);
+  if (map3d && m3) {
+    map3d.flyTo({ center: m3.getLngLat(), zoom: Math.max(map3d.getZoom(), 14) });
+    if (!m3.getPopup().isOpen()) m3.togglePopup();
+  }
 }
+
+// ---------- 3D view ----------
+//
+// The map's 3D button swaps the flat map for a tilted MapLibre view with
+// terrain: this server's own DTED (Data → Elevation), drawn into terrain
+// tiles by the server so it works offline, or public elevation from the
+// internet (AWS Terrain Tiles). It shows the chosen base map and the live
+// devices; the other layers stay on the 2D map. MapLibre is large, so it
+// loads the first time 3D is opened.
+
+const PUBLIC_TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const PUBLIC_TERRAIN_ATTR = 'Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a>';
+let map3d = null;
+let map3dInfo = null; // /terrain/info
+const map3dMarkers = new Map();
+let maplibreLoading = null;
+
+function loadMaplibre() {
+  if (window.maplibregl) return Promise.resolve();
+  maplibreLoading ||= new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'vendor/maplibre-gl.css';
+    document.head.appendChild(css);
+    const s = document.createElement('script');
+    s.src = 'vendor/maplibre-gl.js';
+    s.onload = resolve;
+    s.onerror = () => { maplibreLoading = null; reject(new Error('The 3D map library could not be loaded')); };
+    document.head.appendChild(s);
+  });
+  return maplibreLoading;
+}
+
+// rasterSources turns a 2D base map (a tile layer or a group of them) into
+// MapLibre sources. The tile URLs need to be absolute: MapLibre fetches
+// tiles from a worker.
+function rasterSources(layer) {
+  const tiles = layer instanceof L.TileLayer ? [layer] : (layer?.getLayers?.() || []).filter((l) => l instanceof L.TileLayer);
+  return tiles.map((t) => {
+    const o = t.options;
+    let url = t._url.replace(/\{r\}/g, '');
+    if (url.startsWith('/')) url = location.origin + url;
+    const subs = typeof o.subdomains === 'string' ? o.subdomains.split('') : (o.subdomains || []);
+    const src = { type: 'raster', tiles: url.includes('{s}') && subs.length ? subs.map((d) => url.replace('{s}', d)) : [url],
+      tileSize: 256, maxzoom: o.maxNativeZoom ?? 19, attribution: o.attribution || '' };
+    if (o.minNativeZoom) src.minzoom = o.minNativeZoom;
+    if (o.bounds) {
+      const b = L.latLngBounds(o.bounds);
+      src.bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    }
+    return src;
+  });
+}
+
+const map3dTerrain = () => prefs.get('map3d.terrain', map3dInfo?.cells ? 'server' : 'public');
+
+function terrainSource() {
+  if (map3dTerrain() === 'public') {
+    return { type: 'raster-dem', encoding: 'terrarium', tiles: [PUBLIC_TERRAIN], tileSize: 256, maxzoom: 15, attribution: PUBLIC_TERRAIN_ATTR };
+  }
+  return { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: map3dInfo.max_zoom,
+    tiles: [`${location.origin}/terrain/{z}/{x}/{y}.png?v=${map3dInfo.version}`] };
+}
+
+function style3d() {
+  const sources = { dem: terrainSource(), hill: terrainSource() };
+  const layers = [{ id: 'background', type: 'background', paint: { 'background-color': '#9aa5ad' } }];
+  rasterSources(baseLayers[$('#basemap').value] || baseLayers.Streets).forEach((src, i) => {
+    sources['base' + i] = src;
+    layers.push({ id: 'base' + i, type: 'raster', source: 'base' + i });
+  });
+  layers.push({ id: 'hillshade', type: 'hillshade', source: 'hill', paint: { 'hillshade-exaggeration': 0.35 },
+    layout: { visibility: prefs.get('map3d.hillshade', true) ? 'visible' : 'none' } });
+  return { version: 8, sources, layers, terrain: { source: 'dem', exaggeration: prefs.get('map3d.exaggeration', 1.5) } };
+}
+
+function show3dBar() {
+  $('#map3d-terrain').value = map3dTerrain();
+  const ex = prefs.get('map3d.exaggeration', 1.5);
+  $('#map3d-exaggeration').value = ex;
+  $('#map3d-exaggeration-value').textContent = `×${ex}`;
+  $('#map3d-hillshade').checked = prefs.get('map3d.hillshade', true);
+  $('#map3d-note').hidden = !(map3dTerrain() === 'server' && !map3dInfo.cells);
+}
+
+async function show3d(on) {
+  $('#map-3d').setAttribute('aria-pressed', String(on));
+  if (!on) {
+    if (map3d) {
+      // Leave the 2D map where the 3D view was (MapLibre's zoom is one less).
+      const c = map3d.getCenter();
+      map.setView([c.lat, c.lng], Math.round(map3d.getZoom() + 1));
+      map3d.remove();
+      map3d = null;
+      map3dMarkers.clear();
+    }
+    $('#map3d').hidden = $('#map3d-bar').hidden = true;
+    $('#map').hidden = false;
+    map.invalidateSize();
+    return;
+  }
+  if (map3d || !map) return;
+  try {
+    await loadMaplibre();
+    map3dInfo = await fetch('/terrain/info', { credentials: 'same-origin' }).then((r) => {
+      if (!r.ok) throw new Error('Elevation unavailable');
+      return r.json();
+    });
+  } catch (e) {
+    $('#map-3d').setAttribute('aria-pressed', 'false');
+    toast(e.message);
+    return;
+  }
+  $('#map').hidden = true;
+  $('#map3d').hidden = $('#map3d-bar').hidden = false;
+  $('#map3d').classList.toggle('no-labels', !map.hasLayer(labelsLayer));
+  show3dBar();
+  const c = map.getCenter();
+  try {
+    map3d = new maplibregl.Map({ container: $('#map3d'), style: style3d(), center: [c.lng, c.lat],
+      zoom: Math.max(map.getZoom() - 1, 0), pitch: 60, maxPitch: 85, attributionControl: { compact: true } });
+  } catch {
+    toast('3D needs WebGL, which this browser has turned off');
+    map3d = null;
+    show3d(false);
+    return;
+  }
+  map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
+  map3d.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+  update3dDevices(latestClients);
+}
+
+function update3dDevices(clients) {
+  if (!map3d) return;
+  const seen = new Set();
+  for (const c of clients.filter(hasPos)) {
+    const key = c.uid || String(c.id);
+    seen.add(key);
+    let m = map3dMarkers.get(key);
+    if (!m) {
+      const el = document.createElement('div');
+      el.className = 'device3d';
+      el.innerHTML = '<span class="name"></span>';
+      m = new maplibregl.Marker({ element: el }).setLngLat([c.lon, c.lat])
+        .setPopup(new maplibregl.Popup({ offset: 12 })).addTo(map3d);
+      map3dMarkers.set(key, m);
+    }
+    m.setLngLat([c.lon, c.lat]);
+    const el = m.getElement();
+    el.style.background = TEAM_COLORS[c.team] || '#4cc38a';
+    el.querySelector('.name').textContent = c.callsign;
+    m.getPopup().setHTML(deviceLabel(c));
+  }
+  for (const [key, m] of map3dMarkers) {
+    if (!seen.has(key)) { m.remove(); map3dMarkers.delete(key); }
+  }
+}
+
+$('#map-3d').addEventListener('click', () => show3d(!map3d));
+// History and replay draw on the 2D map.
+$('#history-open').addEventListener('click', () => { if (map3d) show3d(false); });
+$('#map3d-terrain').addEventListener('change', (e) => {
+  prefs.set('map3d.terrain', e.target.value);
+  show3dBar();
+  map3d?.setStyle(style3d());
+});
+$('#map3d-exaggeration').addEventListener('input', (e) => {
+  const ex = Number(e.target.value);
+  prefs.set('map3d.exaggeration', ex);
+  $('#map3d-exaggeration-value').textContent = `×${ex}`;
+  map3d?.setTerrain({ source: 'dem', exaggeration: ex });
+});
+$('#map3d-hillshade').addEventListener('change', (e) => {
+  prefs.set('map3d.hillshade', e.target.checked);
+  map3d?.setLayoutProperty('hillshade', 'visibility', e.target.checked ? 'visible' : 'none');
+});
+// The panel can be resized by dragging; MapLibre only watches the window.
+new ResizeObserver(() => map3d?.resize()).observe($('#map3d'));
 
 async function refreshContactMarker() {
   if (!map) return;
@@ -1423,7 +1619,7 @@ function renderMapSources() {
     </div>`).join('') || '<p class="muted">No custom sources yet. The built-in ones are Streets, Satellite, Hybrid, Google Hybrid, Topo, USGS Topo, USGS Imagery Topo and Dark.</p>';
   // Built-in maps made of one tile layer can go to devices as they are.
   $('#ms-builtin').innerHTML = '<option value="">Choose…</option>' + BASEMAPS.filter(([name, layers]) => layers.length === 1 && !mapSources.some((s) => s.name === name))
-    .map(([name]) => `<option>${esc(name)}</option>`).join('');
+    .map(([name]) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
 }
 
 async function saveMapSources(list) {
@@ -7831,7 +8027,7 @@ async function loadReports() {
   const fill = (sel, values, first) => {
     const el = $(sel), cur = el.value;
     const opts = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    el.innerHTML = `<option value="">${esc(first)}</option>` + opts.map((v) => `<option>${esc(v)}</option>`).join('');
+    el.innerHTML = `<option value="">${esc(first)}</option>` + opts.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     el.value = opts.includes(cur) ? cur : '';
   };
   fill('#report-type', reports.map((r) => r.type), 'All types');

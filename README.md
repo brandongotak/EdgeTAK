@@ -509,6 +509,14 @@ contact.
   zoom 7) and detailed over the US (NEXRAD, from the Iowa Environmental
   Mesonet), refreshed every 5 minutes with its age shown, and hillshade
   (Esri) to show the shape of the land on any base map.
+- **3D view:** **3D** on the map tilts it over the terrain (MapLibre GL),
+  showing the chosen base map and live devices; drag with the right mouse
+  button or two fingers to tilt and turn. The terrain is drawn from the
+  server's own DTED (Elevation, below), the most detailed level held for
+  each place, so it works with no internet; places without tiles are at
+  sea level. **Public (internet)** uses AWS Terrain Tiles instead. Height
+  can be exaggerated up to 3×. Other layers, history and drawing stay on
+  the flat map.
 - **Drawings** (Data → Maps): draw markers (friendly, hostile, neutral,
   unknown, or a colored spot), routes, areas and circles on the map, and
   they appear on devices' maps like items a teammate placed, for every
@@ -1608,6 +1616,7 @@ licenses, all compatible with the AGPL:
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | WebP plugin icons | BSD-3-Clause |
 | [Leaflet](https://leafletjs.com/) 1.9.4 | console map | BSD-2-Clause |
 | [milsymbol](https://github.com/spatialillusions/milsymbol) 2.2.0 | MIL-STD-2525 symbols | MIT |
+| [MapLibre GL JS](https://maplibre.org/) 4.7.1 | console 3D map | BSD-3-Clause |
 | [JSZip](https://stuk.github.io/jszip/) 3.10.1 | reading data packages | MIT (dual MIT/GPLv3) |
 | [toGeoJSON](https://github.com/mapbox/togeojson) 0.16.0 | KML on the map | BSD-2-Clause |
 | [qrcodejs](https://github.com/davidshimjs/qrcodejs) 1.0.0 | QR codes | MIT |

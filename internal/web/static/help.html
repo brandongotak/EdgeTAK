@@ -16,6 +16,7 @@
   <h3>Tips</h3>
   <ul>
     <li>The map beside every page shows devices live. <em>Map</em> in the top bar shows or hides it.</li>
+    <li><em>3D</em> on the map tilts it over the terrain, with the base map and devices on it. Terrain comes from this server's <a data-help="elevation">elevation tiles</a>, so it works with no internet; choose <em>Public (internet)</em> where none are loaded. <em>Height</em> exaggerates the terrain, and <em>3D</em> again goes back to the flat map, which keeps the other layers, history and drawing.</li>
     <li>Your own devices, certificates and password are on <em>My account</em>.</li>
     <li>The theme button in the top bar switches between <em>Auto</em> (your device's light or dark setting), <em>Light</em> and <em>Dark</em>.</li>
     <li>Every change you make is recorded in the <a data-goto="audit">Audit log</a>.</li>
@@ -179,6 +180,7 @@
     <li><strong>Automatic downloads:</strong> ATAK fetches level 0 tiles by itself as the map moves, normally from tak.gov. Tick <em>Devices download elevation from this server</em> and devices get them from EdgeTAK instead, with no other internet access. It needs Let's Encrypt on (Settings), because ATAK only downloads elevation from servers the phone itself trusts. Devices get the setting when they next connect; unticking points them back at tak.gov.</li>
     <li><strong>Send tiles to devices:</strong> levels 1 and 2 (or 0) go out as a data package ATAK imports as elevation data, to chosen groups and, if you like, only for the area in the map view. It works on any server, and stays in Data Packages for devices that were off.</li>
     <li><strong>Show coverage on map</strong> outlines the tiles held (purple level 0, blue level 1, green level 2).</li>
+    <li><strong>3D map:</strong> the console's 3D view draws its terrain from these tiles, the most detailed level held for each place. Places without tiles are shown at sea level.</li>
   </ul>
 </article>
 

@@ -2681,5 +2681,15 @@
  "Versions offered: {0}. A device picks one at or above its own with Check Versions and then sees the builds for it, for example to move to a newer ATAK.": "Versions proposées : {0}. Un appareil en choisit une égale ou supérieure à la sienne avec Check Versions, puis voit les builds pour celle-ci, par exemple pour passer à un ATAK plus récent.",
  "No plugins here say which ATAK version they are built for yet, so there are no versions to offer.": "Aucun plugin ici n'indique encore pour quelle version d'ATAK il est conçu : il n'y a donc aucune version à proposer.",
  "Devices can now choose an ATAK version with Check Versions": "Les appareils peuvent maintenant choisir une version d'ATAK avec Check Versions",
- "Devices get the list for their own ATAK version again": "Les appareils reçoivent de nouveau la liste de leur propre version d'ATAK"
+ "Devices get the list for their own ATAK version again": "Les appareils reçoivent de nouveau la liste de leur propre version d'ATAK",
+ "Tilted view with terrain": "Vue inclinée avec relief",
+ "This server (DTED)": "Ce serveur (DTED)",
+ "Public (internet)": "Publique (internet)",
+ "Height": "Hauteur",
+ "Height exaggeration": "Exagération du relief",
+ "Hillshade": "Ombrage du relief",
+ "No elevation is loaded on this server, so the ground is flat. Upload DTED under Data → Elevation, or choose public elevation.": "Aucune donnée d'élévation n'est chargée sur ce serveur : le sol est plat. Importez des DTED dans Données → Élévation, ou choisissez l'élévation publique.",
+ "The 3D map library could not be loaded": "Impossible de charger la bibliothèque de la carte 3D",
+ "Elevation unavailable": "Élévation indisponible",
+ "3D needs WebGL, which this browser has turned off": "La 3D nécessite WebGL, désactivé dans ce navigateur"
 }

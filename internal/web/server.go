@@ -115,7 +115,8 @@ type Server struct {
 	xmpp          xmppState
 	elevOnce      sync.Once
 	elev          *elevation.Store
-	signupLimiter *rateLimiter // public sign-up attempts per address
+	terrain       *elevation.Terrain // 3D view tiles from elev
+	signupLimiter *rateLimiter       // public sign-up attempts per address
 	video         videoState
 	selfUpdate    selfUpdateState
 	retention     retentionState

@@ -16,6 +16,7 @@
   <h3>Tipps</h3>
   <ul>
     <li>Die Karte neben jeder Seite zeigt die Geräte live. <em>Karte</em> in der oberen Leiste blendet sie ein oder aus.</li>
+    <li><em>3D</em> auf der Karte neigt sie über das Gelände, mit Grundkarte und Geräten. Das Gelände kommt aus den <a data-help="elevation">Höhendaten-Kacheln</a> dieses Servers und funktioniert daher ohne Internet; wählen Sie <em>Öffentlich (Internet)</em>, wo keine geladen sind. <em>Höhe</em> überhöht das Gelände, und erneut <em>3D</em> kehrt zur flachen Karte zurück, die die übrigen Ebenen, den Verlauf und das Zeichnen behält.</li>
     <li>Ihre eigenen Geräte, Zertifikate und Ihr Passwort finden Sie unter <em>Mein Konto</em>.</li>
     <li>Die Design-Schaltfläche in der oberen Leiste wechselt zwischen <em>Auto</em> (die Hell- oder Dunkel-Einstellung Ihres Geräts), <em>Hell</em> und <em>Dunkel</em>.</li>
     <li>Jede Ihrer Änderungen wird im <a data-goto="audit">Audit-Protokoll</a> festgehalten.</li>
@@ -179,6 +180,7 @@
     <li><strong>Automatische Downloads:</strong> ATAK holt Kacheln der Stufe 0 selbst, während die Karte bewegt wird, normalerweise von tak.gov. Mit <em>Geräte laden Höhendaten von diesem Server</em> holen die Geräte sie von EdgeTAK, ohne weiteren Internetzugang. Dafür muss Let's Encrypt an sein (Einstellungen), denn ATAK lädt Höhendaten nur von Servern, denen das Telefon selbst vertraut. Die Geräte erhalten die Einstellung bei ihrer nächsten Verbindung; abschalten verweist sie wieder auf tak.gov.</li>
     <li><strong>Kacheln an Geräte senden:</strong> Stufen 1 und 2 (oder 0) gehen als Datenpaket hinaus, das ATAK als Höhendaten importiert, an die gewählten Gruppen und auf Wunsch nur für den Kartenausschnitt. Das funktioniert auf jedem Server und bleibt für ausgeschaltete Geräte unter Datenpakete.</li>
     <li><strong>Abdeckung auf der Karte zeigen</strong> umrandet die vorhandenen Kacheln (violett Stufe 0, blau Stufe 1, grün Stufe 2).</li>
+    <li><strong>3D-Karte:</strong> Die 3D-Ansicht der Konsole zeichnet ihr Gelände aus diesen Kacheln, mit der detailliertesten vorhandenen Stufe für jeden Ort. Orte ohne Kacheln liegen auf Meereshöhe.</li>
   </ul>
 </article>
 

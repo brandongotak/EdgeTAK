@@ -30,6 +30,7 @@ const maxElevationPackage = 2 << 30
 func (s *Server) elevation() *elevation.Store {
 	s.elevOnce.Do(func() {
 		s.elev = &elevation.Store{Dir: filepath.Join(filepath.Dir(s.PackageDir), "elevation", "DTED")}
+		s.terrain = &elevation.Terrain{Store: s.elev}
 	})
 	return s.elev
 }
@@ -143,6 +144,42 @@ func (s *Server) elevationRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		w.Write(buf.Bytes())
 	})
+
+	// The console's 3D view: what elevation there is, and terrain tiles made
+	// from it. Tile URLs carry the version, so a changed set is fetched anew.
+	mux.HandleFunc("GET /terrain/info", s.authed(func(w http.ResponseWriter, r *http.Request, _ *identity) {
+		s.elevation()
+		cells, west, south, east, north := s.terrain.Bounds()
+		writeJSON(w, http.StatusOK, map[string]any{"cells": cells, "bounds": []float64{west, south, east, north},
+			"version": s.terrain.Version(), "max_zoom": elevation.TerrainMaxZoom})
+	}))
+	mux.HandleFunc("GET /terrain/{z}/{x}/{y}", s.authed(func(w http.ResponseWriter, r *http.Request, _ *identity) {
+		z, err1 := strconv.Atoi(r.PathValue("z"))
+		x, err2 := strconv.Atoi(r.PathValue("x"))
+		y, err3 := strconv.Atoi(strings.TrimSuffix(r.PathValue("y"), ".png"))
+		if err1 != nil || err2 != nil || err3 != nil {
+			http.NotFound(w, r)
+			return
+		}
+		s.elevation()
+		b, err := s.terrain.Tile(z, x, y)
+		if errors.Is(err, elevation.ErrTileRange) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		if r.URL.Query().Has("v") {
+			w.Header().Set("Cache-Control", "private, max-age=604800")
+		} else {
+			w.Header().Set("Cache-Control", "private, no-cache")
+		}
+		w.Write(b)
+	}))
 }
 
 // uploadElevation imports .dt0/.dt1/.dt2 files and zips of them. Each file

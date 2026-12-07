@@ -16,6 +16,7 @@
   <h3>Consejos</h3>
   <ul>
     <li>El mapa junto a cada página muestra los dispositivos en directo. <em>Mapa</em> en la barra superior lo muestra u oculta.</li>
+    <li><em>3D</em> en el mapa lo inclina sobre el relieve, con el mapa base y los dispositivos. El relieve sale de las <a data-help="elevation">teselas de elevación</a> de este servidor, así que funciona sin internet; elige <em>Pública (internet)</em> donde no haya ninguna cargada. <em>Altura</em> exagera el relieve, y <em>3D</em> de nuevo vuelve al mapa plano, que conserva las demás capas, el historial y el dibujo.</li>
     <li>Tus propios dispositivos, certificados y contraseña están en <em>Mi cuenta</em>.</li>
     <li>El botón de tema de la barra superior cambia entre <em>Automático</em> (el ajuste claro u oscuro de tu dispositivo), <em>Claro</em> y <em>Oscuro</em>.</li>
     <li>Cada cambio que haces queda anotado en el <a data-goto="audit">Registro de auditoría</a>.</li>
@@ -179,6 +180,7 @@
     <li><strong>Descargas automáticas:</strong> ATAK descarga por sí mismo teselas de nivel 0 a medida que se mueve el mapa, normalmente desde tak.gov. Marca <em>Los dispositivos descargan la elevación de este servidor</em> y las obtendrán de EdgeTAK, sin otro acceso a internet. Necesita Let's Encrypt activado (Ajustes), porque ATAK solo descarga elevación de servidores en los que el propio teléfono confía. Los dispositivos reciben el ajuste la próxima vez que se conecten; al desmarcarlo vuelven a tak.gov.</li>
     <li><strong>Enviar teselas a los dispositivos:</strong> los niveles 1 y 2 (o 0) salen como un paquete de datos que ATAK importa como elevación, a los grupos elegidos y, si quieres, solo para la zona de la vista del mapa. Funciona en cualquier servidor y queda en Paquetes de datos para los dispositivos que estaban apagados.</li>
     <li><strong>Mostrar cobertura en el mapa</strong> marca las teselas guardadas (morado nivel 0, azul nivel 1, verde nivel 2).</li>
+    <li><strong>Mapa 3D:</strong> la vista 3D de la consola dibuja el relieve con estas teselas, el nivel más detallado que haya para cada lugar. Los lugares sin teselas se muestran al nivel del mar.</li>
   </ul>
 </article>
 

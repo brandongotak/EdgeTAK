@@ -1831,12 +1831,23 @@
     <div class="map-toolbar">
       <select id="basemap" aria-label="Base map"></select>
       <button class="small" id="map-fit" title="Zoom to all devices">Fit all</button>
+      <button class="small" id="map-3d" aria-pressed="false" title="Tilted view with terrain">3D</button>
       <button class="small" id="map-sources-open">Map sources</button>
       <button class="small" id="history-open" title="Position history and trails">History</button>
       <span class="spacer"></span>
       <button class="small ghost" id="map-close" title="Hide the map">✕</button>
     </div>
+    <div id="map3d-bar" class="map3d-bar" hidden>
+      <label>Elevation <select id="map3d-terrain">
+        <option value="server">This server (DTED)</option>
+        <option value="public">Public (internet)</option>
+      </select></label>
+      <label>Height <input type="range" id="map3d-exaggeration" min="1" max="3" step="0.5" aria-label="Height exaggeration"> <span id="map3d-exaggeration-value" class="mono"></span></label>
+      <label class="check"><input type="checkbox" id="map3d-hillshade"> Hillshade</label>
+      <p id="map3d-note" class="muted map3d-note" hidden>No elevation is loaded on this server, so the ground is flat. Upload DTED under Data → Elevation, or choose public elevation.</p>
+    </div>
     <div id="map"><p class="muted map-off">Map unavailable (the map library could not be loaded).</p></div>
+    <div id="map3d" hidden></div>
     <div id="replay-bar" class="replay-bar" hidden>
       <button type="button" class="small primary" id="replay-play" title="Play / pause">▶</button>
       <input type="range" id="replay-slider" min="0" max="1" step="1000" aria-label="Replay time">

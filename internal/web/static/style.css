@@ -131,6 +131,18 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; display: flex; flex-dir
 .map-toolbar { display: flex; gap: 6px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .map-toolbar select { padding: 4px 8px; font-size: 13px; max-width: 200px; }
 #map { flex: 1; min-height: 0; display: grid; place-items: center; }
+#map-3d[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#map3d { flex: 1; min-height: 0; position: relative; }
+.map3d-bar { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.map3d-bar label { flex-direction: row; gap: 6px; align-items: center; color: var(--text); }
+.map3d-bar select { padding: 3px 6px; font-size: 13px; }
+.map3d-bar input[type=range] { width: 90px; }
+.map3d-note { flex-basis: 100%; margin: 0; }
+.device3d { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; cursor: pointer; position: relative; }
+.device3d .name { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 600 12px/1.2 system-ui, sans-serif;
+  color: #111; background: rgba(255, 255, 255, .85); padding: 1px 5px; border-radius: 3px; pointer-events: none; }
+#map3d.no-labels .device3d .name { display: none; }
+#map3d .maplibregl-popup-content { color: #111; font-size: 13px; }
 tr.warn-row td { background: color-mix(in srgb, var(--warn, #F29900) 8%, transparent); }
 #hook-guide details, .hook-help details { border-top: 1px solid var(--line); padding: 4px 0; }
 #hook-guide summary, .hook-help summary { color: var(--text); font-weight: 600; padding: 6px 0; }
