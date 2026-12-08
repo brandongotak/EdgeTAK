@@ -10,6 +10,15 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.21.0-rc.2 (2026-12-08)
+
+**Show password in the console.** The password box under People → Users →
+Add user, and every other password or API key box in the console, has an
+eye button to show what you typed and hide it again, as the sign-in and
+account pages already did.
+
+A pre-release. Also in this pre-release: everything in rc.1 below.
+
 ## v1.21.0-rc.1 (2026-12-06)
 
 **3D map.** **3D** on the console map tilts it over the terrain, with the
