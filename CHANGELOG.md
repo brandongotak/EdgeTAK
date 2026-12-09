@@ -10,6 +10,62 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.22.0 (2026-12-09)
+
+Includes everything from the v1.21.0 pre-releases, which had no final
+release of their own.
+
+**MeshRelay push-to-talk.** Messages → MeshRelay runs
+[MeshRelay Server](https://github.com/RyanR3/MeshRelayServer) alongside
+EdgeTAK, for voice over the MeshRelay phone app. **Download MeshRelay**
+fetches a pinned release (v4.17.0) and checks it against the published
+SHA-256 sums. EdgeTAK then runs it and restarts it if it crashes.
+
+EdgeTAK also links MeshRelay to itself:
+- It makes a TAK user `meshrelay` in the groups you choose and enrolls
+  MeshRelay with a one-time password, which is thrown away afterwards.
+- It revokes that user's older certificates, so MeshRelay's own
+  certificate is its only login.
+- Group changes apply at once. A new dispatch callsign, or **Link again**,
+  links it again.
+
+Ports: MeshRelay's dashboard and dispatch console are on port 8770, served
+with the enrollment port's certificate (Let's Encrypt when that is on).
+Phones use UDP 5000. A small root helper opens both ports in ufw or
+firewalld.
+
+The page shows the one-time MeshRelay admin password, the link state and
+MeshRelay's log. **Remove MeshRelay** stops it and deletes it with its
+accounts and settings and its TAK user. It also closes the ports and asks
+whether to delete the radio recordings.
+
+MeshRelay runs on Linux only (64-bit Intel/AMD and ARM). In Docker,
+publish 8770 and 5000/udp yourself; the lines are in docker-compose.yml,
+commented out.
+
+Backups include MeshRelay's accounts and settings, and its recordings when
+recordings are backed up.
+
+**3D map.** **3D** on the console map tilts it over the terrain, with the
+chosen base map and live devices on it.
+- The terrain comes from the server's own DTED (Data → Elevation), so it
+  works with no internet; places without tiles are at sea level.
+- **Public (internet)** uses AWS Terrain Tiles for areas with no DTED.
+- Height can be exaggerated up to 3×, and hillshade turned on or off.
+- Other layers, history and drawing stay on the flat map.
+
+**Show password.** Every password or API key box in the console has an eye
+button to show what you typed.
+
+**Fixes.**
+- In Spanish, French, German and Italian, choosing a base map from the
+  map's list, a built-in map under Map sources, or a report filter didn't
+  work.
+
+**Upgrading.** The systemd unit gains `SystemCallErrorNumber=EPERM`, so a
+system call the sandbox blocks fails with an error instead of killing the
+process. The installer applies this when the server updates.
+
 ## v1.22.0-rc.2 (2026-12-09)
 
 **Remove MeshRelay.** Messages → MeshRelay has a **Remove MeshRelay**
