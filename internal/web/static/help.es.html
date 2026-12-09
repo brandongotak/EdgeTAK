@@ -281,6 +281,17 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-meshrelay" data-group="Mensajes" data-tab="meshrelay" data-title="MeshRelay">
+  <h2>MeshRelay</h2>
+  <p>Voz push-to-talk para la app de teléfono <strong>MeshRelay</strong> (grupos de conversación, texto, emergencias y una consola de despacho en el navegador), con MeshRelay Server, un proyecto de código abierto de R3 Systems. EdgeTAK lo descarga (<strong>Descargar MeshRelay</strong>, en Linux), lo ejecuta y lo vincula consigo mismo como cliente TAK, de modo que el despacho ve a los usuarios de TAK en su mapa y el GeoChat y las alertas de emergencia van en ambos sentidos.</p>
+  <ul>
+    <li>Active <strong>Ejecutar MeshRelay</strong> y elija los <strong>grupos de TAK</strong> a los que envía y que escucha. EdgeTAK le crea su propio usuario de TAK (<span class="mono">meshrelay</span>) y lo vincula con una contraseña de un solo uso que se descarta enseguida: MeshRelay solo conserva su certificado. Un indicativo nuevo lo vincula de nuevo, igual que <strong>Vincular de nuevo</strong>.</li>
+    <li>Su panel está en el <strong>puerto web</strong> (8770), servido por EdgeTAK con el certificado del puerto de inscripción (Let's Encrypt, si está activo). Inicie sesión como admin con la contraseña de un solo uso que muestra la página; después MeshRelay pide una nueva. Allí se gestionan personas, agencias, canales y los códigos QR de los teléfonos.</li>
+    <li>Los teléfonos se comunican con él por el <strong>puerto de teléfonos</strong> (UDP 5000). El ayudante del instalador abre ambos puertos en ufw o firewalld; ábralos también en cualquier router. En Docker, publíquelos (vea docker-compose.yml).</li>
+    <li>EdgeTAK instala la versión de MeshRelay con la que se probó; cuando una actualización de EdgeTAK trae una más reciente, la página ofrece <strong>Actualizar MeshRelay</strong>. Sus cuentas y ajustes van en las copias de seguridad; sus grabaciones de radio, solo si se incluyen las grabaciones.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-connect" data-group="Servidor" data-tab="connect" data-title="Conectar dispositivos">
   <h2>Conectar dispositivos</h2>
   <p>Formas de llevar un dispositivo al servidor, de la más fácil a la menos.</p>

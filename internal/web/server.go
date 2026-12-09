@@ -34,6 +34,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/maps"
 	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 	"github.com/brandongotak/EdgeTAK/internal/mesh"
+	"github.com/brandongotak/EdgeTAK/internal/meshrelay"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
@@ -54,8 +55,9 @@ type Server struct {
 	Public     *publiccert.Provider // nil unless a public certificate is configured
 	History    *history.Recorder
 	CoTLog     *eventlog.Log
-	XMPP       *xmpp.Manager     // Prosody, for XMPP chat
-	LLM        *llamacpp.Manager // llama.cpp, for a local AI model
+	XMPP       *xmpp.Manager      // Prosody, for XMPP chat
+	LLM        *llamacpp.Manager  // llama.cpp, for a local AI model
+	MeshRelay  *meshrelay.Manager // MeshRelay, push-to-talk voice
 	Chat       *chatlog.Log
 	Federation *federation.Manager
 	// PlainTCP turns the plain TCP streaming port on and off; nil when it
@@ -113,6 +115,7 @@ type Server struct {
 
 	history       sendHistory // admin "send to devices" log
 	xmpp          xmppState
+	mr            mrState
 	elevOnce      sync.Once
 	elev          *elevation.Store
 	terrain       *elevation.Terrain // 3D view tiles from elev
@@ -197,6 +200,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.cotLogRoutes(mux)
 	s.metricsRoutes(mux)
 	s.xmppRoutes(mux)
+	s.mrRoutes(mux)
 	s.shareRoutes(mux)
 	s.elevationRoutes(mux)
 	s.missionTemplateRoutes(mux)

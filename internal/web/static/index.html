@@ -58,6 +58,7 @@
       <button data-tab="chat" data-section="messages">Chat log</button>
       <button data-tab="cot" data-section="messages">CoT history</button>
       <button data-tab="xmpp" data-section="messages">XMPP chat</button>
+      <button data-tab="meshrelay" data-section="messages">MeshRelay</button>
       <button data-tab="connect" data-section="server">Connect</button>
       <button data-tab="federation" data-section="server">Federation</button>
       <button data-tab="settings" data-section="server">Settings</button>
@@ -1668,6 +1669,44 @@
       <div class="card" id="xmpp-log-card" hidden>
         <div class="card-head"><h2>Prosody</h2><span class="muted" id="xmpp-version"></span></div>
         <pre class="notes" id="xmpp-log" data-no-i18n></pre>
+      </div>
+    </section>
+
+    <section id="tab-meshrelay" class="tab" hidden>
+      <div class="card">
+        <div class="card-head"><h2>MeshRelay</h2><span id="mr-state"></span></div>
+        <p class="muted">Push-to-talk voice for the MeshRelay phone app: talk groups, text, emergencies and a dispatch console in the browser, over the internet instead of a local radio network. EdgeTAK downloads MeshRelay Server, runs it and links it to itself, so dispatch sees TAK users on its map and GeoChat and emergency alerts go both ways. MeshRelay is a separate open-source project by R3 Systems (AGPL-3.0).</p>
+        <div id="mr-unsupported" class="issue info" hidden><span class="status-icon info" aria-hidden="true">●</span> <span id="mr-unsupported-text"></span></div>
+        <div id="mr-install" class="stack" hidden>
+          <p id="mr-install-text"></p>
+          <div class="inline-form"><button type="button" class="primary" id="mr-install-btn">Download MeshRelay</button> <span class="muted" id="mr-install-state"></span></div>
+        </div>
+        <form id="mr-form" class="stack" hidden>
+          <label class="check"><input type="checkbox" name="enabled"> Run MeshRelay</label>
+          <div class="inline-form">
+            <label>Web port <input type="number" name="web_port" min="1" max="65535" class="days-input"></label>
+            <label>Phone port (UDP) <input type="number" name="ptt_port" min="1" max="65535" class="days-input"></label>
+            <label>Dispatch callsign in TAK <input name="callsign" maxlength="40" placeholder="MeshRelay Dispatch" autocomplete="off"></label>
+          </div>
+          <div class="muted picker-label">TAK groups MeshRelay sends to and listens to (none selected = the anonymous group)</div>
+          <div id="mr-groups" class="group-picker"></div>
+          <div id="mr-warnings" class="stack"></div>
+          <div class="inline-form"><button class="primary" type="submit">Save</button> <span class="spacer"></span><button type="button" class="small" id="mr-link">Link again</button> <button type="button" class="small" id="mr-restart">Restart MeshRelay</button></div>
+        </form>
+      </div>
+      <div class="card" id="mr-use-card" hidden>
+        <h2>Using MeshRelay</h2>
+        <dl class="kv" id="mr-details"></dl>
+        <ol class="stack">
+          <li>Open MeshRelay's dashboard and sign in as admin. The first time, use the one-time password above; MeshRelay then asks you to choose your own.</li>
+          <li>Add people and agencies there, and set up their phones with the QR codes the dashboard makes. Dispatchers use its dispatch console in the browser.</li>
+          <li>Phones reach MeshRelay on the phone port (UDP) and the dashboard on the web port: open both in any firewall or router between them and this server.</li>
+        </ol>
+        <p class="muted">MeshRelay connects to EdgeTAK as its own TAK user, shown above, whose password nobody knows: it uses a certificate. Choose its groups above. Its other TAK settings, like whether its phones appear on TAK maps, are in MeshRelay's dashboard under Settings → TAK Server.</p>
+      </div>
+      <div class="card" id="mr-log-card" hidden>
+        <div class="card-head"><h2>MeshRelay log</h2><span class="muted" id="mr-version"></span></div>
+        <pre class="notes" id="mr-log" data-no-i18n></pre>
       </div>
     </section>
 

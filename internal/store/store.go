@@ -199,6 +199,8 @@ type db struct {
 
 	XMPP XMPPSettings `json:"xmpp"`
 
+	MeshRelay MeshRelaySettings `json:"meshrelay"`
+
 	VideoRecording RecordingSettings `json:"video_recording"`
 
 	Emergencies []*Emergency `json:"emergencies"` // oldest first, the last maxEmergencies
@@ -436,6 +438,19 @@ type XMPPSettings struct {
 	NoUserRooms bool       `json:"no_user_rooms,omitempty"` // only the console makes rooms
 	Secret      string     `json:"secret,omitempty"`        // between EdgeTAK and Prosody
 	Rooms       []XMPPRoom `json:"rooms,omitempty"`
+}
+
+// MeshRelaySettings run MeshRelay, the push-to-talk voice relay, next to
+// EdgeTAK. Zero ports mean the defaults.
+type MeshRelaySettings struct {
+	Enabled  bool      `json:"enabled"`
+	WebPort  int       `json:"web_port,omitempty"` // EdgeTAK's HTTPS port for MeshRelay's pages
+	PTTPort  int       `json:"ptt_port,omitempty"` // UDP, for the phones
+	Callsign string    `json:"callsign,omitempty"` // its dispatch contact in TAK
+	Groups   []string  `json:"groups,omitempty"`   // the TAK account's groups
+	Token    string    `json:"token,omitempty"`    // between EdgeTAK and MeshRelay
+	Account  string    `json:"account,omitempty"`  // the TAK account EdgeTAK made for it
+	Linked   time.Time `json:"linked,omitzero"`    // when EdgeTAK last linked it
 }
 
 // XMPPRoom is a chat room made in the console; Groups limits it to those
@@ -924,6 +939,32 @@ func (s *Store) UpdateXMPP(fn func(*XMPPSettings) error) (XMPPSettings, error) {
 	if err := s.save(); err != nil {
 		s.db.XMPP = old
 		return XMPPSettings{}, err
+	}
+	return x, nil
+}
+
+func (s *Store) MeshRelay() MeshRelaySettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	x := s.db.MeshRelay
+	x.Groups = slices.Clone(x.Groups)
+	return x
+}
+
+// UpdateMeshRelay changes the MeshRelay settings; fn may refuse with an error.
+func (s *Store) UpdateMeshRelay(fn func(*MeshRelaySettings) error) (MeshRelaySettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x := s.db.MeshRelay
+	x.Groups = slices.Clone(x.Groups)
+	if err := fn(&x); err != nil {
+		return MeshRelaySettings{}, err
+	}
+	old := s.db.MeshRelay
+	s.db.MeshRelay = x
+	if err := s.save(); err != nil {
+		s.db.MeshRelay = old
+		return MeshRelaySettings{}, err
 	}
 	return x, nil
 }

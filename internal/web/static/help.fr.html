@@ -281,6 +281,17 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-meshrelay" data-group="Messages" data-tab="meshrelay" data-title="MeshRelay">
+  <h2>MeshRelay</h2>
+  <p>Voix push-to-talk pour l'application mobile <strong>MeshRelay</strong> (groupes de conversation, texte, urgences et console de dispatch dans le navigateur), avec MeshRelay Server, un projet open source de R3 Systems. EdgeTAK le télécharge (<strong>Télécharger MeshRelay</strong>, sous Linux), l'exécute et le relie à lui-même comme client TAK : le dispatch voit les utilisateurs TAK sur sa carte, et le GeoChat et les alertes d'urgence passent dans les deux sens.</p>
+  <ul>
+    <li>Activez <strong>Exécuter MeshRelay</strong> et choisissez les <strong>groupes TAK</strong> vers lesquels il envoie et qu'il écoute. EdgeTAK lui crée son propre utilisateur TAK (<span class="mono">meshrelay</span>) et le relie avec un mot de passe à usage unique, jeté aussitôt après : MeshRelay ne garde que son certificat. Un nouvel indicatif le relie à nouveau, tout comme <strong>Relier à nouveau</strong>.</li>
+    <li>Son tableau de bord est sur le <strong>port web</strong> (8770), servi par EdgeTAK avec le certificat du port d'inscription (Let's Encrypt, s'il est activé). Connectez-vous en tant qu'admin avec le mot de passe à usage unique affiché sur la page ; MeshRelay en demande ensuite un nouveau. Personnes, agences, canaux et codes QR des téléphones se gèrent là-bas.</li>
+    <li>Les téléphones communiquent avec lui par le <strong>port des téléphones</strong> (UDP 5000). L'assistant de l'installateur ouvre les deux ports dans ufw ou firewalld ; ouvrez-les aussi dans tout routeur. Avec Docker, publiez-les (voir docker-compose.yml).</li>
+    <li>EdgeTAK installe la version de MeshRelay avec laquelle il a été testé ; quand une mise à jour d'EdgeTAK en apporte une plus récente, la page propose <strong>Mettre à jour MeshRelay</strong>. Ses comptes et réglages sont dans les sauvegardes ; ses enregistrements radio seulement si les enregistrements sont inclus.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-connect" data-group="Serveur" data-tab="connect" data-title="Connecter des appareils">
   <h2>Connecter des appareils</h2>
   <p>Les façons de connecter un appareil au serveur, de la plus simple à la moins simple.</p>

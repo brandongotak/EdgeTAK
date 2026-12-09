@@ -281,6 +281,17 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-meshrelay" data-group="Nachrichten" data-tab="meshrelay" data-title="MeshRelay">
+  <h2>MeshRelay</h2>
+  <p>Push-to-Talk-Sprachfunk für die MeshRelay-App auf dem Telefon (Sprechgruppen, Text, Notrufe und eine Leitstellenkonsole im Browser) mit MeshRelay Server, einem Open-Source-Projekt von R3 Systems. EdgeTAK lädt ihn herunter (<strong>MeshRelay herunterladen</strong>, unter Linux), betreibt ihn und verbindet ihn als TAK-Client mit sich selbst, sodass die Leitstelle TAK-Benutzer auf ihrer Karte sieht und GeoChat und Notrufalarme in beide Richtungen gehen.</p>
+  <ul>
+    <li>Schalten Sie <strong>MeshRelay betreiben</strong> ein und wählen Sie die <strong>TAK-Gruppen</strong>, an die es sendet und denen es zuhört. EdgeTAK legt ihm einen eigenen TAK-Benutzer an (<span class="mono">meshrelay</span>) und verbindet es mit einem Einmalpasswort, das gleich danach verworfen wird: MeshRelay behält nur sein Zertifikat. Ein neuer Rufname verbindet es erneut, ebenso <strong>Erneut verbinden</strong>.</li>
+    <li>Sein Dashboard liegt auf dem <strong>Webport</strong> (8770), bereitgestellt von EdgeTAK mit dem Zertifikat des Registrierungsports (Let's Encrypt, falls aktiv). Melden Sie sich als admin mit dem Einmalpasswort an, das die Seite zeigt; danach verlangt MeshRelay ein neues. Personen, Organisationen, Kanäle und QR-Codes für Telefone werden dort verwaltet.</li>
+    <li>Telefone sprechen über den <strong>Port für Telefone</strong> (UDP 5000) mit ihm. Der Helfer des Installers öffnet beide Ports in ufw oder firewalld; öffnen Sie sie auch in jedem Router. Unter Docker veröffentlichen Sie sie (siehe docker-compose.yml).</li>
+    <li>EdgeTAK installiert die MeshRelay-Version, mit der es getestet wurde; bringt ein EdgeTAK-Update eine neuere mit, bietet die Seite <strong>MeshRelay aktualisieren</strong> an. Seine Konten und Einstellungen sind in Sicherungen enthalten, seine Funkaufzeichnungen nur, wenn Aufzeichnungen mitgesichert werden.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-connect" data-group="Server" data-tab="connect" data-title="Geräte verbinden">
   <h2>Geräte verbinden</h2>
   <p>Wege, ein Gerät auf den Server zu bringen, der einfachste zuerst.</p>

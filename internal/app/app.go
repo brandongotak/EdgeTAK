@@ -34,6 +34,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/maps"
 	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 	"github.com/brandongotak/EdgeTAK/internal/mesh"
+	"github.com/brandongotak/EdgeTAK/internal/meshrelay"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/proxyproto"
@@ -256,6 +257,8 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 		Cfg: a.Cfg, Store: a.Store, CA: a.CA, Router: a.Router, Missions: a.Missions, Public: a.Public, History: a.History, CoTLog: a.CoTLog,
 		XMPP: &xmpp.Manager{Dir: filepath.Join(a.DataDir, "xmpp"), Log: a.Log.With("component", "prosody")},
 		LLM:  &llamacpp.Manager{Dir: filepath.Join(a.DataDir, "llm"), Log: a.Log.With("component", "llama.cpp")}, Chat: a.Chat, Audit: a.Audit, Log: a.Log,
+		MeshRelay: &meshrelay.Manager{BinDir: filepath.Join(a.DataDir, "meshrelay-bin"), DataDir: filepath.Join(a.DataDir, "meshrelay"),
+			RecordingDir: filepath.Join(a.DataDir, "meshrelay-recordings"), Log: a.Log.With("component", "meshrelay")},
 		PackageDir: filepath.Join(a.DataDir, "packages"), NodeID: a.nodeID, Version: a.Version, Started: time.Now(),
 		DataDir: a.DataDir, ConfigPath: a.ConfigPath, Restart: a.Restart, Maps: &maps.Library{Dir: filepath.Join(a.DataDir, "maps")},
 	}
@@ -443,6 +446,10 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 	if ws.LLM != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); <-ctx.Done(); ws.LLM.Stop() }()
+	}
+	if ws.MeshRelay != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); <-ctx.Done(); ws.MeshRelay.Stop() }()
 	}
 	if ws.MediaMTX != nil {
 		wg.Add(1)

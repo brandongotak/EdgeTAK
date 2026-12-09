@@ -160,6 +160,7 @@ const loaders = {
   chat: loadChat,
   cot: loadCoT,
   xmpp: loadXMPP,
+  meshrelay: loadMeshRelay,
   federation: loadFederation,
   simulator: loadSim,
   webhooks: loadWebhooks,
@@ -255,6 +256,8 @@ function selectTab(name) {
     pollTimer = setInterval(() => loadMedevac().catch(() => {}), 5000);
   } else if (name === 'xmpp') {
     pollTimer = setInterval(() => api('GET', 'api/xmpp').then(renderXMPP).catch(() => {}), 5000); // who is online
+  } else if (name === 'meshrelay') {
+    pollTimer = setInterval(() => api('GET', 'api/meshrelay').then(renderMeshRelay).catch(() => {}), 3000); // download, start, link
   } else if (name === 'simulator') {
     pollTimer = setInterval(() => loadSim().catch(() => {}), 2000);
   } else if (name === 'connect') {
@@ -3117,6 +3120,107 @@ $('#cot-clear').addEventListener('click', guard(async () => {
 
 // ---------- XMPP chat ----------
 //
+// MeshRelay: download, settings, its TAK link, the first sign-in, its log.
+
+let mrView = null;
+
+async function loadMeshRelay() {
+  const [v, groups] = await Promise.all([api('GET', 'api/meshrelay'), allGroups.length ? allGroups : api('GET', 'api/groups')]);
+  allGroups = groups;
+  renderMeshRelay(v);
+}
+
+function mrMB(n) { return (n / 1048576).toFixed(1); }
+
+function renderMeshRelay(v) {
+  const first = !mrView;
+  mrView = v;
+  const st = v.status, set = v.settings;
+  const installed = !!st.installed, dl = st.download;
+  $('#mr-state').innerHTML = !installed ? '<span class="pill">not installed</span>'
+    : st.ready ? '<span class="pill ok">running</span>' : set.enabled ? '<span class="pill warn">starting</span>' : '<span class="pill">off</span>';
+  $('#mr-unsupported').hidden = st.supported;
+  $('#mr-unsupported-text').textContent = st.unsupported || '';
+  const update = installed && st.installed !== st.latest;
+  $('#mr-install').hidden = !st.supported || (installed && !update && !dl && !st.download_error);
+  $('#mr-install-text').textContent = !installed
+    ? `MeshRelay isn't downloaded yet. EdgeTAK downloads MeshRelay Server ${st.latest} from its GitHub releases (about 25 MB) and checks it against the published checksum.`
+    : update ? `MeshRelay ${st.latest} is available (this server runs ${st.installed}).` : '';
+  const btn = $('#mr-install-btn');
+  btn.textContent = update ? t('Update MeshRelay') : t('Download MeshRelay');
+  btn.hidden = !!dl || (installed && !update);
+  $('#mr-install-state').textContent = dl ? `Downloading… ${mrMB(dl.done)} of ${mrMB(dl.total)} MB` : st.download_error ? `Failed: ${st.download_error}` : '';
+  $('#mr-install-state').className = st.download_error && !dl ? 'error' : 'muted';
+  $('#mr-form').hidden = !installed;
+  $('#mr-use-card').hidden = $('#mr-log-card').hidden = !installed || !set.enabled;
+
+  const f = $('#mr-form');
+  if (first || !f.contains(document.activeElement)) {
+    f.enabled.checked = set.enabled;
+    f.web_port.value = set.web_port;
+    f.ptt_port.value = set.ptt_port;
+    f.callsign.value = set.callsign === 'MeshRelay Dispatch' ? '' : set.callsign;
+    renderChips('#mr-groups', set.groups);
+  }
+  const warn = [];
+  if (v.serve_error) warn.push(v.serve_error);
+  if (st.problem) warn.push(st.problem);
+  if (st.gave_up) warn.push('MeshRelay kept stopping, so EdgeTAK stopped restarting it. Check its log below, then press Restart MeshRelay.');
+  if (set.enabled && st.ready && v.link_error) warn.push(v.link_error);
+  if (v.container) warn.push(`EdgeTAK runs in a container: publish the web port (TCP) and the phone port (UDP), for example "${set.web_port}:${set.web_port}" and "${set.ptt_port}:${set.ptt_port}/udp" in docker-compose.yml.`);
+  if (v.firewall && v.firewall.state === 'error') warn.push(`Opening the firewall ports failed: ${v.firewall.message}`);
+  $('#mr-warnings').innerHTML = warn.map((w) => `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">●</span> <span>${esc(w)}</span></div>`).join('');
+  $('#mr-restart').hidden = !st.running;
+  $('#mr-link').hidden = !st.ready;
+  $('#mr-link').disabled = !!v.linking;
+
+  const link = v.link || {};
+  const linkText = !st.ready ? t('waiting for MeshRelay to start')
+    : link.status === 'connected' ? `${t('connected')} · ${link.tak_users || 0} ${t('TAK users')}`
+    : link.configured ? (link.error || link.status || t('not connected')) : v.linking ? t('linking…') : t('not linked yet');
+  const rows = [
+    [t('MeshRelay dashboard'), `<a href="${esc(v.dashboard_url)}" target="_blank" rel="noopener" data-no-i18n>${esc(v.dashboard_url)}</a>`],
+  ];
+  if (v.initial_password) rows.push([t('First sign-in'), `<span class="mono" data-no-i18n>admin</span> · <span class="mono" data-no-i18n>${esc(v.initial_password)}</span>`]);
+  rows.push([t('Phones'), `<span data-no-i18n>${esc(v.dashboard_url.replace(/^https:\/\/|:\d+\/$/g, ''))}</span> · ${t('UDP port')} ${set.ptt_port}`]);
+  rows.push([t('TAK user'), `<span class="mono" data-no-i18n>${esc(v.account || 'meshrelay')}</span>`]);
+  rows.push([t('Link to EdgeTAK'), `<span class="${link.status === 'connected' ? '' : 'muted'}">${esc(linkText)}</span>`]);
+  if (v.firewall && v.firewall.message) rows.push([t('Firewall'), `<span class="muted">${esc(v.firewall.message)}</span>`]);
+  else if (!v.can_firewall && !v.container) rows.push([t('Firewall'), `<span class="muted">${esc(t('open the ports yourself'))}</span>`]);
+  if (!v.public_cert) rows.push([t('Certificate'), `<span class="muted">${esc(t('signed by this server\'s CA: browsers warn until they trust it, or turn on Let\'s Encrypt in Settings'))}</span>`]);
+  $('#mr-details').innerHTML = rows.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${val}</dd>`).join('');
+  $('#mr-version').textContent = st.running ? `MeshRelay ${st.installed}${st.restarts ? ` · restarted ${st.restarts}×` : ''}` : '';
+  const log = $('#mr-log');
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = st.log.join('\n') || '—';
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+$('#mr-install-btn').addEventListener('click', guard(async () => {
+  renderMeshRelay(await api('POST', 'api/meshrelay/install'));
+  toast('Downloading MeshRelay…');
+}));
+
+$('#mr-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  renderMeshRelay(await api('PUT', 'api/meshrelay/settings', { enabled: f.enabled.checked, web_port: Number(f.web_port.value) || 0,
+    ptt_port: Number(f.ptt_port.value) || 0, callsign: f.callsign.value.trim(), groups: checkedIn('#mr-groups') }));
+  toast(f.enabled.checked ? 'MeshRelay settings saved' : 'MeshRelay is off');
+}));
+
+$('#mr-restart').addEventListener('click', guard(async () => {
+  if (!confirm('Restart MeshRelay? Phones and dispatch consoles reconnect by themselves within a few seconds.')) return;
+  renderMeshRelay(await api('POST', 'api/meshrelay/restart'));
+  toast('MeshRelay restarted');
+}));
+
+$('#mr-link').addEventListener('click', guard(async () => {
+  if (!confirm('Link MeshRelay to EdgeTAK again? This replaces the TAK connection of its first agency, even one set up in its own dashboard.')) return;
+  renderMeshRelay(await api('POST', 'api/meshrelay/link'));
+  toast('MeshRelay linked to EdgeTAK');
+}));
+
 // Prosody for TAK Chat: install, settings, rooms, who is online, its log.
 
 let xmppView = null;

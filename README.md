@@ -51,7 +51,8 @@ Guide: [People](#people) · [Data and maps](#data-and-maps) · [Messages](#messa
 - Send chat and data packages to devices, now or on a schedule; the server
   as a direct-message contact; a searchable chat log; CoT history search
   with CSV, KML and ATAK data package export; an XMPP chat server (Prosody)
-  for the TAK Chat plugin.
+  for the TAK Chat plugin; push-to-talk voice for the MeshRelay phone app,
+  linked to TAK (MeshRelay Server, run by EdgeTAK).
 - Emergency, lost contact and geofence alerts in the console, and webhooks
   to Discord, Slack, Microsoft Teams, ntfy or any URL.
 
@@ -331,7 +332,7 @@ into the ☰ menu):
 | Dashboard | Dashboard, Health, MEDEVAC |
 | People | Users, Groups, Events, Sign-ups, Certificates |
 | Data | Data Packages, Missions, Reports, Maps, Elevation, Share map, Overlays, Plugins, Video, TerraTAK |
-| Messages | Send, Chat log, CoT history, XMPP chat |
+| Messages | Send, Chat log, CoT history, XMPP chat, MeshRelay |
 | Server | Connect, Federation, Settings, Webhooks, Audit log, Simulator |
 | Help | A guide to every page, with search; opening it from a page shows that page's topic |
 
@@ -881,6 +882,30 @@ server's address by default), the chat port (5222) and file port (5281),
 the file size limit and how long files and messages are kept, and shows
 who is online and Prosody's log. In TAK Chat, turn on *Use TAK Server
 Credentials* and *Use TAK Server TrustStore*.
+
+**MeshRelay** (optional, Linux on 64-bit Intel/AMD or ARM): push-to-talk
+voice for the MeshRelay phone app, with talk groups, text, emergencies and
+a dispatch console in the browser, from
+[MeshRelay Server](https://github.com/RyanR3/MeshRelayServer) (AGPL-3.0, by
+R3 Systems; not part of EdgeTAK). **Download MeshRelay** on the MeshRelay
+page fetches the release EdgeTAK was tested with (v4.17.0) from GitHub and
+checks it against its published SHA-256; EdgeTAK then runs it itself, in
+MeshRelay's managed mode (its own updater off), with its data in
+`/var/lib/edgetak/meshrelay`. EdgeTAK links it to itself as a TAK client:
+it makes a TAK user for it (`meshrelay`, in the groups chosen on the page),
+gives MeshRelay a one-time password to enroll with through MeshRelay's
+provisioning API, then throws the password away and revokes the account's
+older certificates, so the certificate MeshRelay holds is its only
+credential. Dispatch then sees TAK users on its map, and GeoChat and
+emergency alerts go both ways. MeshRelay's dashboard listens on localhost
+only; EdgeTAK serves it on the web port (8770) with the enrollment port's
+certificate, and never passes on requests for the provisioning API. Phones
+use the phone port (5000/udp). A root helper opens both ports in ufw or
+firewalld when MeshRelay is turned on. Sign in to the dashboard as `admin`
+with the one-time password the page shows, then add people, agencies and
+phones there. Backups include its accounts and settings, and its radio
+recordings (`/var/lib/edgetak/meshrelay-recordings`) only when recordings
+are included.
 
 ## Alerts
 
@@ -1469,6 +1494,8 @@ safe as the server, and somewhere else.
 | 1935 | Video: RTMP (not with `--no-video`) |
 | 8890/udp | Video: SRT (not with `--no-video`) |
 | 8447 | TerraTAK's web app, for administrators (only with TerraTAK) |
+| 8770 | MeshRelay's dashboard and dispatch console (only with MeshRelay) |
+| 5000/udp | MeshRelay: the phones' push-to-talk voice (only with MeshRelay) |
 
 With video on, MediaMTX's API (9997), its HLS server (8888) and EdgeTAK's
 video auth endpoint (8099) listen on localhost only. `video.bind_host` in the

@@ -281,6 +281,17 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-meshrelay" data-group="Messaggi" data-tab="meshrelay" data-title="MeshRelay">
+  <h2>MeshRelay</h2>
+  <p>Voce push-to-talk per l'app per telefono <strong>MeshRelay</strong> (gruppi di conversazione, testo, emergenze e una console di centrale operativa nel browser), con MeshRelay Server, un progetto open source di R3 Systems. EdgeTAK lo scarica (<strong>Scarica MeshRelay</strong>, su Linux), lo esegue e lo collega a sé stesso come client TAK, così la centrale vede gli utenti TAK sulla sua mappa e GeoChat e allarmi di emergenza viaggiano in entrambe le direzioni.</p>
+  <ul>
+    <li>Attiva <strong>Esegui MeshRelay</strong> e scegli i <strong>gruppi TAK</strong> a cui invia e che ascolta. EdgeTAK gli crea un utente TAK proprio (<span class="mono">meshrelay</span>) e lo collega con una password monouso che viene scartata subito dopo: MeshRelay conserva solo il suo certificato. Un nuovo nominativo lo ricollega, come <strong>Collega di nuovo</strong>.</li>
+    <li>La sua dashboard è sulla <strong>porta web</strong> (8770), servita da EdgeTAK con il certificato della porta di registrazione (Let's Encrypt, se attivo). Accedi come admin con la password monouso mostrata nella pagina; poi MeshRelay ne chiede una nuova. Persone, agenzie, canali e codici QR dei telefoni si gestiscono lì.</li>
+    <li>I telefoni comunicano con lui sulla <strong>porta dei telefoni</strong> (UDP 5000). L'helper dell'installer apre entrambe le porte in ufw o firewalld; aprile anche in ogni router. Con Docker, pubblicale (vedi docker-compose.yml).</li>
+    <li>EdgeTAK installa la versione di MeshRelay con cui è stato provato; quando un aggiornamento di EdgeTAK ne porta una più recente, la pagina offre <strong>Aggiorna MeshRelay</strong>. Account e impostazioni sono nei backup; le registrazioni radio solo se si includono le registrazioni.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-connect" data-group="Server" data-tab="connect" data-title="Connettere i dispositivi">
   <h2>Connettere i dispositivi</h2>
   <p>I modi per portare un dispositivo sul server, dal più semplice.</p>

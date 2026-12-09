@@ -65,6 +65,15 @@ XMPP_STATE=/var/lib/edgetak-xmpp
 XMPP_PATH_UNIT=/etc/systemd/system/edgetak-xmpp.path
 XMPP_SVC_UNIT=/etc/systemd/system/edgetak-xmpp.service
 
+# MeshRelay from the admin console: EdgeTAK downloads and runs MeshRelay
+# itself; it writes "open <phone port> <web port>" into
+# $DATA_DIR/meshrelay-bin/request and the path unit runs the root-owned
+# MR_HELPER, which only opens those ports in the firewall.
+MR_HELPER=/usr/local/lib/edgetak/edgetak-meshrelay.sh
+MR_STATE=/var/lib/edgetak-meshrelay
+MR_PATH_UNIT=/etc/systemd/system/edgetak-meshrelay.path
+MR_SVC_UNIT=/etc/systemd/system/edgetak-meshrelay.service
+
 # TerraTAK from the admin console and --terratak: EdgeTAK writes a request
 # word into $DATA_DIR/terratak/request; the path unit runs the root-owned
 # TT_HELPER, which installs Docker, loads the TerraTAK image and runs it as
@@ -249,6 +258,10 @@ do_uninstall() {
 	systemctl disable --now edgetak-xmpp.path >/dev/null 2>&1 || true
 	rm -f "$XMPP_PATH_UNIT" "$XMPP_SVC_UNIT" "$XMPP_HELPER"
 	rm -rf "$XMPP_STATE" # Prosody itself stays installed (EdgeTAK stopped it)
+	systemctl disable --now edgetak-meshrelay.path >/dev/null 2>&1 || true
+	[ -f "$MR_STATE/ports" ] && PORTS="$PORTS $(cat "$MR_STATE/ports")" # MeshRelay's, closed below
+	rm -f "$MR_PATH_UNIT" "$MR_SVC_UNIT" "$MR_HELPER"
+	rm -rf "$MR_STATE"
 	if [ -f "$TT_HELPER" ] && [ -f "$TT_APP_UNIT" ]; then
 		PORTS="$PORTS $TT_PORT"
 		mkdir -p "$DATA_DIR/terratak"
@@ -678,6 +691,84 @@ TimeoutStartSec=15min
 EOF
 }
 
+# write_meshrelay_helper installs the root-owned helper that opens
+# MeshRelay's ports in the firewall when the admin console asks.
+write_meshrelay_helper() {
+	mkdir -p "$(dirname "$MR_HELPER")" "$MR_STATE"
+	chmod 0755 "$MR_STATE"
+	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR/meshrelay-bin"
+	cat >"$MR_HELPER.tmp" <<'MREOF'
+#!/bin/sh
+# EdgeTAK MeshRelay helper, installed by the EdgeTAK installer.
+# edgetak-meshrelay.service runs it as root when the admin console turns
+# MeshRelay on or changes its ports. The only input it takes from EdgeTAK is
+# "open <phone port> <web port>" (two numbers, which it checks); it opens
+# the phone port (UDP) and the web port (TCP) in ufw or firewalld. EdgeTAK
+# downloads and runs MeshRelay itself, as its own user.
+set -eu
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+REQUEST=__DATA_DIR__/meshrelay-bin/request
+STATE=/var/lib/edgetak-meshrelay
+
+status() { # state message
+	printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$STATE/status.tmp"
+	mv -f "$STATE/status.tmp" "$STATE/status"
+	echo "$1: $2"
+}
+fail() { status error "$*"; exit 1; }
+
+mkdir -p "$STATE"
+[ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
+set -- $(head -c 64 "$REQUEST" | tr -d '\r')
+[ "${1:-}" = open ] && [ $# -eq 3 ] || fail "unknown request"
+for p in "$2" "$3"; do
+	printf '%s' "$p" | grep -Eq '^[0-9]{1,5}$' && [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || fail "invalid port"
+done
+ports="$2/udp $3/tcp"
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+	for p in $ports; do ufw allow "$p" comment "EdgeTAK MeshRelay" >/dev/null || fail "ufw couldn't open $p"; done
+	msg="opened $ports in ufw"
+elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+	for p in $ports; do firewall-cmd -q --permanent --add-port="$p" || fail "firewalld couldn't open $p"; done
+	firewall-cmd -q --reload || true
+	msg="opened $ports in firewalld"
+else
+	msg="no active firewall (ufw or firewalld) to open"
+fi
+# Remembered so uninstalling EdgeTAK closes them again.
+{ [ -f "$STATE/ports" ] && cat "$STATE/ports"; echo "$ports"; } | tr ' ' '\n' | sort -u | tr '\n' ' ' >"$STATE/ports.tmp"
+mv -f "$STATE/ports.tmp" "$STATE/ports"
+status done "$msg"
+MREOF
+	sed "s|__DATA_DIR__|$DATA_DIR|" "$MR_HELPER.tmp" >"$MR_HELPER.new" && rm -f "$MR_HELPER.tmp"
+	chmod 0755 "$MR_HELPER.new"
+	mv -f "$MR_HELPER.new" "$MR_HELPER"
+
+	cat >"$MR_PATH_UNIT" <<EOF
+# Installed by the EdgeTAK installer: runs edgetak-meshrelay.service when the
+# admin console asks for MeshRelay's firewall ports.
+[Unit]
+Description=Watch for MeshRelay firewall requests from the EdgeTAK admin console
+
+[Path]
+PathChanged=$DATA_DIR/meshrelay-bin/request
+Unit=edgetak-meshrelay.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	cat >"$MR_SVC_UNIT" <<EOF
+# Installed by the EdgeTAK installer. Runs as root: it opens firewall ports.
+[Unit]
+Description=Open MeshRelay's ports for EdgeTAK (requested from the admin console)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh $MR_HELPER
+TimeoutStartSec=2min
+EOF
+}
+
 # write_terratak_helper installs the root-owned TerraTAK helper and the
 # units that run it when the admin console asks.
 write_terratak_helper() {
@@ -1018,6 +1109,9 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# A blocked call fails instead of stopping the process (MeshRelay lowers its
+# speech-to-text helper's priority, which this filter blocks).
+SystemCallErrorNumber=EPERM
 UMask=0027
 ReadWritePaths=$DATA_DIR
 
@@ -1167,6 +1261,7 @@ do_install() {
 	write_updater
 	write_zerotier_helper
 	write_xmpp_helper
+	write_meshrelay_helper
 	install_ai_libs
 	write_terratak_helper
 	if [ -n "$TERRATAK_FILE" ]; then
@@ -1186,6 +1281,7 @@ do_install() {
 	systemctl enable --now edgetak-update.path >/dev/null 2>&1 || warn "could not enable updates from the console (edgetak-update.path)"
 	systemctl enable --now edgetak-zerotier.path >/dev/null 2>&1 || warn "could not enable installing ZeroTier from the console (edgetak-zerotier.path)"
 	systemctl enable --now edgetak-xmpp.path >/dev/null 2>&1 || warn "could not enable XMPP chat from the console (edgetak-xmpp.path)"
+	systemctl enable --now edgetak-meshrelay.path >/dev/null 2>&1 || warn "could not enable MeshRelay's firewall ports from the console (edgetak-meshrelay.path)"
 	systemctl enable --now edgetak-terratak.path >/dev/null 2>&1 || warn "could not enable TerraTAK from the console (edgetak-terratak.path)"
 	firewall open
 	systemctl restart edgetak.service

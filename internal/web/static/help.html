@@ -281,6 +281,17 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-meshrelay" data-group="Messages" data-tab="meshrelay" data-title="MeshRelay">
+  <h2>MeshRelay</h2>
+  <p>Push-to-talk voice for the <strong>MeshRelay</strong> phone app (talk groups, text, emergencies and a dispatch console in the browser), from MeshRelay Server, an open-source project by R3 Systems. EdgeTAK downloads it (<strong>Download MeshRelay</strong>, on Linux), runs it and links it to itself as a TAK client, so dispatch sees TAK users on its map and GeoChat and emergency alerts go both ways.</p>
+  <ul>
+    <li>Turn on <strong>Run MeshRelay</strong> and choose the <strong>TAK groups</strong> it sends to and listens to. EdgeTAK makes it a TAK user of its own (<span class="mono">meshrelay</span>) and links it with a one-time password that is thrown away straight after: MeshRelay keeps only its certificate. A new callsign links it again; so does <strong>Link again</strong>.</li>
+    <li>Its dashboard is on the <strong>web port</strong> (8770), served by EdgeTAK with the enrollment port's certificate (Let's Encrypt, if it's on). Sign in as admin with the one-time password the page shows; MeshRelay then asks for a new one. People, agencies, channels and phone QR codes are all managed there.</li>
+    <li>Phones talk to it on the <strong>phone port</strong> (UDP 5000). The installer's helper opens both ports in ufw or firewalld; open them in any router too. In Docker, publish them (see docker-compose.yml).</li>
+    <li>EdgeTAK installs the MeshRelay version it was tested with; when an EdgeTAK update brings a newer one, the page offers <strong>Update MeshRelay</strong>. Its accounts and settings are in backups; its radio recordings only when recordings are included.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-connect" data-group="Server" data-tab="connect" data-title="Connecting devices">
   <h2>Connecting devices</h2>
   <p>Ways to get a device onto the server, easiest first.</p>

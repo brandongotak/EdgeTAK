@@ -10,6 +10,37 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.22.0-rc.1 (2026-12-08)
+
+**MeshRelay push-to-talk.** Messages → MeshRelay runs
+[MeshRelay Server](https://github.com/RyanR3/MeshRelayServer) alongside
+EdgeTAK, for voice over the MeshRelay phone app. **Download MeshRelay**
+fetches a pinned release (v4.17.0) from its GitHub releases and checks it
+against the published SHA-256 sums; EdgeTAK then starts it, restarts it if
+it crashes, and links it to itself. It makes a TAK user `meshrelay` in the
+groups you choose, enrolls MeshRelay with a one-time password that is thrown
+away afterwards, and revokes that user's older certificates, so MeshRelay's
+own certificate is its only login. Changing the groups applies at once; a
+new dispatch callsign or **Link again** re-links. MeshRelay's dashboard and
+dispatch console are served on port 8770 with the enrollment port's
+certificate (Let's Encrypt when that is on); phones use UDP 5000. A small
+root helper opens both ports in ufw or firewalld. The page shows the
+one-time MeshRelay admin password, the link state and MeshRelay's log.
+Linux only (64-bit Intel/AMD and ARM); in Docker, publish 8770 and 5000/udp
+yourself (the lines are in docker-compose.yml, commented out).
+
+Backups include MeshRelay's accounts and settings; its radio recordings
+follow the recordings option. The program itself is downloaded again
+rather than backed up.
+
+The systemd unit gains `SystemCallErrorNumber=EPERM`, so a system call the
+sandbox blocks fails with an error instead of killing the process
+(MeshRelay's speech-to-text lowers its own priority). It reaches existing
+servers when they update.
+
+A pre-release. Also in this pre-release: everything in v1.21.0-rc.2 and
+rc.1 below.
+
 ## v1.21.0-rc.2 (2026-12-08)
 
 **Show password in the console.** The password box under People → Users →

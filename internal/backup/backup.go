@@ -77,11 +77,11 @@ type Options struct {
 // files, and backups and restores themselves.
 func skipped(name string, opt Options) bool {
 	switch name {
-	case "db.json", "mediamtx", "mediamtx.yml", "frpc-bin", "update", "initial-admin-password.txt", BackupsDir, stagingDir, previousDir, pendingFile:
+	case "db.json", "mediamtx", "mediamtx.yml", "frpc-bin", "meshrelay-bin", "update", "initial-admin-password.txt", BackupsDir, stagingDir, previousDir, pendingFile:
 		return true
 	case "history", "events": // position history and CoT history
 		return !opt.History
-	case "recordings":
+	case "recordings", "meshrelay-recordings": // video and radio recordings
 		return !opt.Recordings
 	case "maps", "elevation": // offline maps and elevation tiles
 		return !opt.Maps
@@ -311,7 +311,7 @@ func safeName(name string) bool {
 		return false
 	}
 	top := strings.SplitN(strings.TrimPrefix(name, "data/"), "/", 2)[0]
-	return top != "" && !slices.Contains([]string{BackupsDir, stagingDir, previousDir, pendingFile, "update", "mediamtx", "frpc-bin"}, top)
+	return top != "" && !slices.Contains([]string{BackupsDir, stagingDir, previousDir, pendingFile, "update", "mediamtx", "frpc-bin", "meshrelay-bin"}, top)
 }
 
 func writeFile(p string, r io.Reader, mode fs.FileMode) error {
@@ -369,9 +369,9 @@ func ApplyPending(dataDir, configPath string) (bool, error) {
 	for _, e := range current {
 		name := e.Name()
 		switch name {
-		case stagingDir, previousDir, pendingFile, BackupsDir, "mediamtx", "frpc-bin", "update":
+		case stagingDir, previousDir, pendingFile, BackupsDir, "mediamtx", "frpc-bin", "meshrelay-bin", "update":
 			continue // never replaced
-		case "history", "events", "recordings", "maps", "elevation":
+		case "history", "events", "recordings", "meshrelay-recordings", "maps", "elevation":
 			if !incoming[name] {
 				continue // not in this backup: keep the current ones
 			}
