@@ -55,6 +55,7 @@ var auditActions = map[string]string{
 	"POST /admin/api/meshrelay/restart":                  "Restarted MeshRelay",
 	"POST /admin/api/meshrelay/link":                     "Linked MeshRelay to EdgeTAK",
 	"POST /admin/api/meshrelay/firewall":                 "Opened MeshRelay's firewall ports",
+	"POST /admin/api/meshrelay/remove":                   "Removed MeshRelay",
 	"POST /admin/api/xmpp/install":                       "Installed Prosody for XMPP chat",
 	"POST /admin/api/xmpp/restart":                       "Restarted Prosody",
 	"POST /admin/api/xmpp/rooms":                         "Added XMPP chat room",

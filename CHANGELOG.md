@@ -10,6 +10,22 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.22.0-rc.2 (2026-12-09)
+
+**Remove MeshRelay.** Messages → MeshRelay has a **Remove MeshRelay**
+button. It stops MeshRelay; deletes its program, its dashboard accounts and
+settings; deletes the TAK user EdgeTAK made for it (revoking its
+certificate); closes the firewall ports it opened; and asks whether to
+delete its radio recordings too. Afterwards it can be downloaded and set up
+again. Closing the ports needs the updated firewall helper, which the
+installer puts in place when the server updates.
+
+Help now says to reload MeshRelay's dashboard after changing its first
+password: until then MeshRelay doesn't load its QR code library, so making
+a person there fails with "QRCode is not defined".
+
+A pre-release. Also in this pre-release: everything in rc.1 below.
+
 ## v1.22.0-rc.1 (2026-12-08)
 
 **MeshRelay push-to-talk.** Messages → MeshRelay runs

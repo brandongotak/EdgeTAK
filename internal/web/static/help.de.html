@@ -289,6 +289,8 @@
     <li>Sein Dashboard liegt auf dem <strong>Webport</strong> (8770), bereitgestellt von EdgeTAK mit dem Zertifikat des Registrierungsports (Let's Encrypt, falls aktiv). Melden Sie sich als admin mit dem Einmalpasswort an, das die Seite zeigt; danach verlangt MeshRelay ein neues. Personen, Organisationen, Kanäle und QR-Codes für Telefone werden dort verwaltet.</li>
     <li>Telefone sprechen über den <strong>Port für Telefone</strong> (UDP 5000) mit ihm. Der Helfer des Installers öffnet beide Ports in ufw oder firewalld; öffnen Sie sie auch in jedem Router. Unter Docker veröffentlichen Sie sie (siehe docker-compose.yml).</li>
     <li>EdgeTAK installiert die MeshRelay-Version, mit der es getestet wurde; bringt ein EdgeTAK-Update eine neuere mit, bietet die Seite <strong>MeshRelay aktualisieren</strong> an. Seine Konten und Einstellungen sind in Sicherungen enthalten, seine Funkaufzeichnungen nur, wenn Aufzeichnungen mitgesichert werden.</li>
+    <li>Laden Sie das Dashboard neu, nachdem Sie das erste Dashboard-Passwort geändert haben, bevor Sie Personen anlegen: Bis dahin liefert MeshRelay der Seite seine QR-Code-Bibliothek nicht, und QR-Codes scheitern mit „QRCode is not defined“.</li>
+    <li><strong>MeshRelay entfernen</strong> nimmt es vom Server: EdgeTAK beendet es, löscht es samt seinen Dashboard-Konten und Einstellungen, löscht seinen TAK-Benutzer (sein Zertifikat wird widerrufen) und schließt seine Firewall-Ports. Es fragt, ob auch die Funkaufzeichnungen gelöscht werden sollen.</li>
   </ul>
 </article>
 

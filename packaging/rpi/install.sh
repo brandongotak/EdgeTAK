@@ -704,7 +704,8 @@ write_meshrelay_helper() {
 # MeshRelay on or changes its ports. The only input it takes from EdgeTAK is
 # "open <phone port> <web port>" (two numbers, which it checks); it opens
 # the phone port (UDP) and the web port (TCP) in ufw or firewalld. EdgeTAK
-# downloads and runs MeshRelay itself, as its own user.
+# downloads and runs MeshRelay itself, as its own user. "close" (MeshRelay
+# removed from the console) closes every port it opened before.
 set -eu
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 REQUEST=__DATA_DIR__/meshrelay-bin/request
@@ -720,6 +721,21 @@ fail() { status error "$*"; exit 1; }
 mkdir -p "$STATE"
 [ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
 set -- $(head -c 64 "$REQUEST" | tr -d '\r')
+if [ "${1:-}" = close ] && [ $# -eq 1 ]; then
+	ports=$(cat "$STATE/ports" 2>/dev/null || true)
+	ufw=; fwd=
+	command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' && ufw=1
+	[ -z "$ufw" ] && command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1 && fwd=1
+	for p in $ports; do
+		printf '%s' "$p" | grep -Eq '^[0-9]{1,5}/(udp|tcp)$' || continue
+		if [ -n "$ufw" ]; then ufw delete allow "$p" >/dev/null 2>&1 || true; fi
+		if [ -n "$fwd" ]; then firewall-cmd -q --permanent --remove-port="$p" || true; fi
+	done
+	if [ -n "$fwd" ]; then firewall-cmd -q --reload || true; fi
+	rm -f "$STATE/ports"
+	status done "closed ${ports:-no ports (none were opened)}"
+	exit 0
+fi
 [ "${1:-}" = open ] && [ $# -eq 3 ] || fail "unknown request"
 for p in "$2" "$3"; do
 	printf '%s' "$p" | grep -Eq '^[0-9]{1,5}$' && [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || fail "invalid port"

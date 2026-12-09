@@ -423,15 +423,50 @@ func (s *Server) mrCanFirewall() bool {
 
 // mrOpenPorts asks the root helper to open the phone and web ports.
 func (s *Server) mrOpenPorts(m store.MeshRelaySettings) {
+	s.mrFirewall(fmt.Sprintf("open %d %d\n", m.PTTPort, m.WebPort))
+}
+
+// mrFirewall hands the root helper a request: "open <phone> <web>", or
+// "close" (every port it opened for MeshRelay).
+func (s *Server) mrFirewall(req string) {
 	if !s.mrCanFirewall() {
 		return
 	}
 	dir := s.MeshRelay.BinDir
 	os.MkdirAll(dir, 0o750)
-	req := fmt.Sprintf("open %d %d\n", m.PTTPort, m.WebPort)
 	if err := os.WriteFile(filepath.Join(dir, "request"), []byte(req), 0o640); err != nil {
 		s.Log.Warn("MeshRelay: can't ask for its firewall ports", "err", err)
 	}
+}
+
+// mrRemove takes MeshRelay off this server: it stops it, deletes its program
+// and data (and with recordings, its recordings), deletes the TAK account
+// EdgeTAK made for it, closes its firewall ports and forgets its settings.
+func (s *Server) mrRemove(recordings bool) (string, error) {
+	m := s.mrEffective()
+	s.mrServe(0)
+	err := s.MeshRelay.Remove(recordings)
+	account := ""
+	if m.Account != "" {
+		if _, ok := s.Store.User(m.Account); ok {
+			if rerr := s.removeUser(m.Account); rerr != nil {
+				err = errors.Join(err, rerr)
+			} else {
+				account = m.Account
+			}
+		}
+	}
+	s.mrFirewall("close\n")
+	if _, serr := s.Store.UpdateMeshRelay(func(x *store.MeshRelaySettings) error {
+		*x = store.MeshRelaySettings{Token: randomToken(32)}
+		return nil
+	}); serr != nil {
+		err = errors.Join(err, serr)
+	}
+	s.mr.mu.Lock()
+	s.mr.link, s.mr.linkErr, s.mr.lastTry, s.mr.proxy, s.mr.proxyFor = nil, "", time.Time{}, nil, ""
+	s.mr.mu.Unlock()
+	return account, err
 }
 
 func (s *Server) mrView(r *http.Request) map[string]any {
@@ -465,6 +500,7 @@ func (s *Server) mrView(r *http.Request) map[string]any {
 		"container":     os.Getenv("EDGETAK_CONTAINER") != "",
 		"can_firewall":  s.mrCanFirewall(),
 		"public_cert":   s.Public.Uses("enroll"),
+		"recordings":    s.MeshRelay.Recordings(),
 	}
 	if !m.Enabled || !st.Running {
 		v["link"] = nil
@@ -593,5 +629,19 @@ func (s *Server) mrRoutes(mux *http.ServeMux) {
 		}
 		s.mrOpenPorts(s.mrEffective())
 		writeJSON(w, http.StatusAccepted, s.mrView(r))
+	}))
+	mux.HandleFunc("POST /admin/api/meshrelay/remove", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		var req struct {
+			Recordings bool `json:"recordings"`
+		}
+		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req)
+		account, err := s.mrRemove(req.Recordings)
+		s.Log.Info("MeshRelay removed", "admin", id.Username, "account_deleted", account, "recordings_deleted", req.Recordings)
+		if err != nil {
+			s.Log.Warn("MeshRelay: removing it left something behind", "err", err)
+			jsonError(w, http.StatusInternalServerError, "MeshRelay was stopped, but not everything could be deleted: "+err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, s.mrView(r))
 	}))
 }

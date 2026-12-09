@@ -289,6 +289,8 @@
     <li>Its dashboard is on the <strong>web port</strong> (8770), served by EdgeTAK with the enrollment port's certificate (Let's Encrypt, if it's on). Sign in as admin with the one-time password the page shows; MeshRelay then asks for a new one. People, agencies, channels and phone QR codes are all managed there.</li>
     <li>Phones talk to it on the <strong>phone port</strong> (UDP 5000). The installer's helper opens both ports in ufw or firewalld; open them in any router too. In Docker, publish them (see docker-compose.yml).</li>
     <li>EdgeTAK installs the MeshRelay version it was tested with; when an EdgeTAK update brings a newer one, the page offers <strong>Update MeshRelay</strong>. Its accounts and settings are in backups; its radio recordings only when recordings are included.</li>
+    <li>After you change the first dashboard password, reload the dashboard before making people: until then MeshRelay doesn't send the page its QR code library, so QR codes fail with “QRCode is not defined”.</li>
+    <li><strong>Remove MeshRelay</strong> takes it off the server: EdgeTAK stops it, deletes it with its dashboard accounts and settings, deletes its TAK user (revoking its certificate) and closes its firewall ports. It asks whether to delete the radio recordings too.</li>
   </ul>
 </article>
 

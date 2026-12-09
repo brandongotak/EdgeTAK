@@ -111,6 +111,44 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+func TestRemove(t *testing.T) {
+	dir := t.TempDir()
+	m := &Manager{BinDir: filepath.Join(dir, "meshrelay-bin"), DataDir: filepath.Join(dir, "meshrelay"),
+		RecordingDir: filepath.Join(dir, "meshrelay-recordings"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, p := range []string{filepath.Join(m.BinDir, Version, binName), filepath.Join(m.BinDir, "transcribe", "model.bin"),
+		filepath.Join(m.DataDir, "config.json"), filepath.Join(m.RecordingDir, "a", "1.wav"), filepath.Join(m.RecordingDir, "2.wav")} {
+		os.MkdirAll(filepath.Dir(p), 0o750)
+		os.WriteFile(p, []byte("x"), 0o640)
+	}
+	os.WriteFile(filepath.Join(m.BinDir, "current"), []byte(Version), 0o640)
+	os.WriteFile(filepath.Join(m.BinDir, "request"), []byte("close\n"), 0o640)
+	if m.Installed() != Version || m.Recordings() != 2 {
+		t.Fatalf("setup: installed %q, %d recordings", m.Installed(), m.Recordings())
+	}
+	if err := m.Remove(false); err != nil {
+		t.Fatal(err)
+	}
+	if m.Installed() != "" {
+		t.Error("still installed")
+	}
+	ents, _ := os.ReadDir(m.BinDir)
+	if len(ents) != 1 || ents[0].Name() != "request" {
+		t.Errorf("program folder left with %v; want only the firewall request", ents)
+	}
+	if _, err := os.Stat(m.DataDir); err == nil {
+		t.Error("data kept")
+	}
+	if m.Recordings() != 2 {
+		t.Error("recordings deleted without being asked")
+	}
+	if err := m.Remove(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.RecordingDir); err == nil {
+		t.Error("recordings kept")
+	}
+}
+
 func TestInitialPassword(t *testing.T) {
 	m := &Manager{DataDir: t.TempDir()}
 	if m.InitialPassword() != "" {

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -659,6 +660,53 @@ func (m *Manager) stop() {
 
 // Stop ends MeshRelay (EdgeTAK shutting down).
 func (m *Manager) Stop() { m.stop() }
+
+// Remove stops MeshRelay and deletes its program, its speech-to-text models
+// and its data (dashboard accounts, agencies, its TAK link); with
+// recordings, its radio recordings too.
+func (m *Manager) Remove(recordings bool) error {
+	m.CancelDownload()
+	for i := 0; i < 300; i++ {
+		m.mu.Lock()
+		busy := m.dl != nil
+		m.mu.Unlock()
+		if !busy {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	m.Set(RunConfig{})
+	m.stop()
+	m.mu.Lock()
+	m.lines, m.problem, m.dlErr, m.restarts, m.fails, m.gaveUp = nil, "", "", 0, 0, false
+	m.mu.Unlock()
+	var errs []error
+	if ents, err := os.ReadDir(m.BinDir); err == nil {
+		for _, e := range ents {
+			if e.Name() == "request" {
+				continue // the firewall helper's request, still to be read
+			}
+			errs = append(errs, os.RemoveAll(filepath.Join(m.BinDir, e.Name())))
+		}
+	}
+	errs = append(errs, os.RemoveAll(m.DataDir))
+	if recordings {
+		errs = append(errs, os.RemoveAll(m.RecordingDir))
+	}
+	return errors.Join(errs...)
+}
+
+// Recordings is how many radio recordings MeshRelay has kept.
+func (m *Manager) Recordings() int {
+	n := 0
+	filepath.WalkDir(m.RecordingDir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
 
 // Status reports what the console shows.
 func (m *Manager) Status() Status {

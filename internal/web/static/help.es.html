@@ -289,6 +289,8 @@
     <li>Su panel está en el <strong>puerto web</strong> (8770), servido por EdgeTAK con el certificado del puerto de inscripción (Let's Encrypt, si está activo). Inicie sesión como admin con la contraseña de un solo uso que muestra la página; después MeshRelay pide una nueva. Allí se gestionan personas, agencias, canales y los códigos QR de los teléfonos.</li>
     <li>Los teléfonos se comunican con él por el <strong>puerto de teléfonos</strong> (UDP 5000). El ayudante del instalador abre ambos puertos en ufw o firewalld; ábralos también en cualquier router. En Docker, publíquelos (vea docker-compose.yml).</li>
     <li>EdgeTAK instala la versión de MeshRelay con la que se probó; cuando una actualización de EdgeTAK trae una más reciente, la página ofrece <strong>Actualizar MeshRelay</strong>. Sus cuentas y ajustes van en las copias de seguridad; sus grabaciones de radio, solo si se incluyen las grabaciones.</li>
+    <li>Después de cambiar la primera contraseña del panel, recargue el panel antes de crear personas: hasta entonces MeshRelay no envía a la página su biblioteca de códigos QR, y los códigos QR fallan con «QRCode is not defined».</li>
+    <li><strong>Quitar MeshRelay</strong> lo quita del servidor: EdgeTAK lo detiene, lo elimina con sus cuentas y ajustes del panel, elimina su usuario de TAK (revocando su certificado) y cierra sus puertos del cortafuegos. Pregunta si eliminar también las grabaciones de radio.</li>
   </ul>
 </article>
 

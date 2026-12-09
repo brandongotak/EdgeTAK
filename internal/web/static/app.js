@@ -3215,6 +3215,17 @@ $('#mr-restart').addEventListener('click', guard(async () => {
   toast('MeshRelay restarted');
 }));
 
+$('#mr-remove').addEventListener('click', guard(async () => {
+  const account = mrView?.account;
+  if (!confirm(account
+    ? `Remove MeshRelay from this server? EdgeTAK stops it and deletes it, with its dashboard accounts and settings, and deletes the TAK user ${account} (its certificate is revoked). Its firewall ports are closed.`
+    : 'Remove MeshRelay from this server? EdgeTAK stops it and deletes it, with its dashboard accounts and settings. Its firewall ports are closed.')) return;
+  const n = mrView?.recordings || 0;
+  const recordings = n > 0 && confirm(`Also delete MeshRelay's ${n} radio recordings? Press Cancel to keep them on the server.`);
+  renderMeshRelay(await api('POST', 'api/meshrelay/remove', { recordings }));
+  toast('MeshRelay removed');
+}));
+
 $('#mr-link').addEventListener('click', guard(async () => {
   if (!confirm('Link MeshRelay to EdgeTAK again? This replaces the TAK connection of its first agency, even one set up in its own dashboard.')) return;
   renderMeshRelay(await api('POST', 'api/meshrelay/link'));

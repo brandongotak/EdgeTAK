@@ -289,6 +289,8 @@
     <li>La sua dashboard è sulla <strong>porta web</strong> (8770), servita da EdgeTAK con il certificato della porta di registrazione (Let's Encrypt, se attivo). Accedi come admin con la password monouso mostrata nella pagina; poi MeshRelay ne chiede una nuova. Persone, agenzie, canali e codici QR dei telefoni si gestiscono lì.</li>
     <li>I telefoni comunicano con lui sulla <strong>porta dei telefoni</strong> (UDP 5000). L'helper dell'installer apre entrambe le porte in ufw o firewalld; aprile anche in ogni router. Con Docker, pubblicale (vedi docker-compose.yml).</li>
     <li>EdgeTAK installa la versione di MeshRelay con cui è stato provato; quando un aggiornamento di EdgeTAK ne porta una più recente, la pagina offre <strong>Aggiorna MeshRelay</strong>. Account e impostazioni sono nei backup; le registrazioni radio solo se si includono le registrazioni.</li>
+    <li>Dopo aver cambiato la prima password della dashboard, ricarica la dashboard prima di creare persone: fino ad allora MeshRelay non invia alla pagina la sua libreria per i codici QR, e i codici QR falliscono con «QRCode is not defined».</li>
+    <li><strong>Rimuovi MeshRelay</strong> lo toglie dal server: EdgeTAK lo arresta, lo elimina con i suoi account e le impostazioni della dashboard, elimina il suo utente TAK (revocandone il certificato) e chiude le sue porte del firewall. Chiede se eliminare anche le registrazioni radio.</li>
   </ul>
 </article>
 

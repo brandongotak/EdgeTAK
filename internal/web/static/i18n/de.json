@@ -2741,5 +2741,11 @@
  "opened {0} in ufw": "{0} in ufw geöffnet",
  "opened {0} in firewalld": "{0} in firewalld geöffnet",
  "no active firewall (ufw or firewalld) to open": "keine aktive Firewall (ufw oder firewalld) zu öffnen",
- "download MeshRelay first": "laden Sie zuerst MeshRelay herunter"
+ "download MeshRelay first": "laden Sie zuerst MeshRelay herunter",
+ "Remove MeshRelay": "MeshRelay entfernen",
+ "Remove MeshRelay from this server? EdgeTAK stops it and deletes it, with its dashboard accounts and settings, and deletes the TAK user {0} (its certificate is revoked). Its firewall ports are closed.": "MeshRelay von diesem Server entfernen? EdgeTAK beendet und löscht es samt seinen Dashboard-Konten und Einstellungen und löscht den TAK-Benutzer {0} (sein Zertifikat wird widerrufen). Seine Firewall-Ports werden geschlossen.",
+ "Remove MeshRelay from this server? EdgeTAK stops it and deletes it, with its dashboard accounts and settings. Its firewall ports are closed.": "MeshRelay von diesem Server entfernen? EdgeTAK beendet und löscht es samt seinen Dashboard-Konten und Einstellungen. Seine Firewall-Ports werden geschlossen.",
+ "Also delete MeshRelay's {0} radio recordings? Press Cancel to keep them on the server.": "Auch die {0} Funkaufnahmen von MeshRelay löschen? Klicken Sie auf Abbrechen, um sie auf dem Server zu behalten.",
+ "MeshRelay removed": "MeshRelay entfernt",
+ "MeshRelay was stopped, but not everything could be deleted: {0}": "MeshRelay wurde beendet, aber nicht alles konnte gelöscht werden: {0}"
 }
