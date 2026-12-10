@@ -35,6 +35,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 	"github.com/brandongotak/EdgeTAK/internal/mesh"
 	"github.com/brandongotak/EdgeTAK/internal/meshrelay"
+	"github.com/brandongotak/EdgeTAK/internal/meshtastic"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
@@ -75,6 +76,8 @@ type Server struct {
 	Extensions *extension.Manager
 	// Mesh bridges ATAK's multicast network (set by the app).
 	Mesh *mesh.Bridge
+	// Meshtastic joins a Meshtastic LoRa radio (set by the app).
+	Meshtastic *meshtastic.Gateway
 	// ZeroTierAPI is the local ZeroTier service's API ("" =
 	// http://127.0.0.1:9993; tests use a fake).
 	ZeroTierAPI string
@@ -231,6 +234,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.brandingRoutes(mux)
 	s.extensionRoutes(mux)
 	s.meshRoutes(mux)
+	s.meshtasticRoutes(mux)
 	s.backupRoutes(mux)
 	s.offlineMapRoutes(mux)
 	s.lostContactRoutes(mux)

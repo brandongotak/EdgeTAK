@@ -41,6 +41,12 @@ services:
       # - "5000:5000/udp" # MeshRelay: the phones' push-to-talk voice
     volumes:
       - edgetak-data:/data
+    # A Meshtastic radio on USB (Settings → Meshtastic gateway); one on Wi-Fi
+    # needs neither line.
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add:
+    #   - "20"   # the host's dialout group: getent group dialout
 
   # TerraTAK, the TAK Product Center's tile server (Data → TerraTAK). Load the
   # image from tak.gov first: docker load -i terratak-<version>-<arch>.tar

@@ -587,6 +587,33 @@
         </form>
         <div id="mesh-status"></div>
       </div>
+      <div class="card" id="mt-card">
+        <div class="card-head"><h2>Meshtastic gateway</h2><span id="mt-state"></span></div>
+        <p class="muted">Connect a Meshtastic LoRa radio to bring the people on its mesh onto the map: ATAK users with the Meshtastic plugin, and every other radio's position and channel messages. Chat, emergencies and the positions of devices connected here go out over the radio, rationed, because a LoRa channel carries little.</p>
+        <form id="mt-form" class="stack">
+          <label class="check"><input type="checkbox" name="enabled"> Connect a Meshtastic radio</label>
+          <label>Connection <select name="connection"><option value="tcp">Wi-Fi or Ethernet (port 4403)</option><option value="serial">USB</option></select></label>
+          <label id="mt-address-row">Radio's address <input name="address" placeholder="192.168.1.50" autocomplete="off"></label>
+          <label id="mt-device-row">USB device <input name="device" list="mt-devices" placeholder="/dev/ttyUSB0" autocomplete="off"></label>
+          <datalist id="mt-devices"></datalist>
+          <label class="inline-label">Radio channel <input type="number" name="channel" min="0" max="7" class="days-input"> <span class="muted" id="mt-channel-name"></span></label>
+          <label>What's heard on the mesh goes to group <select name="group" id="mt-group"></select></label>
+          <div class="muted picker-label">Sent over the radio: the traffic of these groups</div>
+          <div id="mt-to" class="group-picker"></div>
+          <div class="muted picker-label">Send over the radio</div>
+          <div class="group-picker">
+            <label class="chip"><input type="checkbox" name="send_chat"> Chat, for ATAK</label>
+            <label class="chip"><input type="checkbox" name="send_text"> Chat as Meshtastic text</label>
+            <label class="chip"><input type="checkbox" name="send_alerts"> Emergencies</label>
+            <label class="chip"><input type="checkbox" name="send_positions"> Positions of devices connected here</label>
+          </div>
+          <label class="inline-label">At most one position of each device every <input type="number" name="position_seconds" min="30" max="86400" class="days-input"> seconds</label>
+          <label class="check"><input type="checkbox" name="show_nodes"> Show radios without ATAK on the map</label>
+          <div id="mt-warnings" class="stack"></div>
+          <div class="inline-form"><button class="primary" type="submit">Save</button></div>
+        </form>
+        <div id="mt-status"></div>
+      </div>
       <div class="card" id="zt-card">
         <div class="card-head"><h2>ZeroTier</h2><span id="zt-state"></span></div>
         <p class="muted">ZeroTier puts this server and your devices on one private network over the internet, so phones anywhere reach EdgeTAK without opening ports on your router. Devices need the ZeroTier app, joined to the same network.</p>

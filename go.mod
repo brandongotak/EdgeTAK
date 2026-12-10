@@ -5,6 +5,7 @@ go 1.26.10
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.15.0
 	github.com/go-ldap/ldap/v3 v3.4.15
+	github.com/klauspost/compress v1.18.0
 	github.com/shogo82148/androidbinary v1.0.6
 	golang.org/x/crypto v0.58.0
 	golang.org/x/image v0.47.0

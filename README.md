@@ -62,6 +62,9 @@ Guide: [People](#people) · [Data and maps](#data-and-maps) · [Messages](#messa
   read server data and add a page to the console.
 - A **mesh bridge** between ATAK's multicast network (Wi-Fi or MANET
   radios) and EdgeTAK's groups.
+- A **Meshtastic gateway**: a Meshtastic LoRa radio, on the network or USB,
+  brings ATAK plugin users and other radios on its mesh onto the map, and
+  carries chat, emergencies and positions back out.
 - Health graphs, Prometheus metrics, certificate status, data retention,
   backup and restore, updates from the console, and a load-testing
   simulator.
@@ -1141,6 +1144,55 @@ The card shows the interfaces, what crossed the bridge in each direction
 and the devices heard in the last two minutes. Open UDP 6969, 17012 and
 4242 and TCP 4242 if the server has a firewall. In Docker, multicast only
 reaches the container with `network_mode: host`.
+
+### Meshtastic gateway (LoRa)
+
+[Meshtastic](https://meshtastic.org) radios form a LoRa mesh that carries
+positions and short messages for kilometres without cell coverage; the
+Meshtastic ATAK plugin puts ATAK on it. **Meshtastic gateway** on the
+Settings page connects one Meshtastic radio to EdgeTAK, so the people on
+its mesh and server users see each other.
+
+1. Connect the radio: over **Wi-Fi or Ethernet**, enter its address (the
+   client API, port 4403, must be on: Meshtastic's network settings); or
+   on **USB** (Linux), choose its device, such as `/dev/ttyUSB0` or one
+   under `/dev/serial/by-id`. The installer lets EdgeTAK's service open USB
+   serial ports (the `dialout` group).
+2. Choose the radio channel (0 is the primary), the group what's heard
+   goes to, and the groups whose traffic goes out. Both default to
+   `__ANON__`.
+3. Choose what goes out: chat for ATAK users (as TAK packets), chat as
+   plain Meshtastic text (shown in the Meshtastic apps), emergencies, and
+   the positions of devices connected to EdgeTAK.
+
+How it behaves:
+
+- **Coming in:** positions, GeoChat and emergencies from the ATAK plugin
+  and TAK-role radios, in TAK v1 (port 72) and v2 (port 78, compressed
+  with Meshtastic's dictionaries, which EdgeTAK includes). Radios without
+  ATAK appear as markers named after the radio (unless **Show radios
+  without ATAK on the map** is off), and their channel text arrives as
+  chat in All Chat Rooms. Other kinds of TAK packet (drawings, markers,
+  routes) aren't carried yet.
+- **Going out:** in TAK v2 to radios on firmware 2.8 or later, otherwise
+  v1. Positions only of devices connected to EdgeTAK, each at most every
+  300 seconds (adjustable), within an overall budget; an emergency once a
+  minute however often ATAK repeats it.
+- **Direct messages:** server users can message a radio directly. A plain
+  radio gets them as Meshtastic text, and its answer comes back to the
+  sender. Direct messages between server users never go out over the
+  radio. The radio log says when one wasn't delivered.
+- **No loops:** nothing that came from the mesh goes back out, and
+  duplicates (relayed, or over MQTT too) are dropped. A device on the mesh
+  and connected to EdgeTAK at the same time isn't doubled.
+- **Who can join:** anyone with the channel's key can send to it. Give the
+  gateway a group of its own if that matters.
+
+The card shows the radio, its firmware, what crossed in each direction,
+the radios heard in the last 24 hours and the radio's log. EdgeTAK only
+connects out to the radio; no port needs opening. In Docker, a radio on
+Wi-Fi needs nothing; for one on USB, pass the device in (`devices` and
+`group_add` in `docker-compose.yml`).
 
 ### ZeroTier
 

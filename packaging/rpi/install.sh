@@ -1082,6 +1082,10 @@ setup_terratak() {
 }
 
 write_unit() {
+	# A Meshtastic radio on USB is a serial port, which the dialout group
+	# may open (where the system has one).
+	dialout=""
+	getent group dialout >/dev/null 2>&1 && dialout="SupplementaryGroups=dialout"
 	cat >"$UNIT" <<EOF
 # Installed by the EdgeTAK installer. Local changes belong in
 # /etc/systemd/system/edgetak.service.d/override.conf (systemctl edit edgetak).
@@ -1104,7 +1108,11 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# No devices but USB serial ports, for a Meshtastic radio (internal/meshtastic).
+DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+DeviceAllow=char-ttyACM rw
+$dialout
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

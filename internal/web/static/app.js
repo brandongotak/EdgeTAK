@@ -168,7 +168,7 @@ const loaders = {
   ai: loadAI,
   extensions: loadExtensions,
   audit: () => loadAudit(),
-  settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadLetsEncrypt(), loadMesh(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
+  settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadLetsEncrypt(), loadMesh(), loadMeshtastic(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
 };
 
 let currentTab = '';
@@ -3894,6 +3894,99 @@ $('#mesh-form').addEventListener('submit', guard(async (e) => {
   renderMeshForm(v);
   renderMeshStatus(v);
   toast(body.enabled ? 'Mesh bridge on' : 'Mesh bridge off');
+}));
+
+// ---- Meshtastic gateway ----
+
+let mtTimer = null;
+
+async function loadMeshtastic() {
+  clearTimeout(mtTimer);
+  const [v, groups] = await Promise.all([api('GET', 'api/meshtastic'), allGroups.length ? allGroups : api('GET', 'api/groups')]);
+  allGroups = groups;
+  const f = $('#mt-form');
+  if (!f.contains(document.activeElement) && !f.matches(':hover')) renderMeshtasticForm(v);
+  renderMeshtasticStatus(v);
+  mtTimer = setTimeout(() => { if (currentTab === 'settings') loadMeshtastic().catch(() => {}); }, 5000);
+}
+
+function mtConnectionRows() {
+  const f = $('#mt-form');
+  $('#mt-address-row').hidden = f.connection.value !== 'tcp';
+  $('#mt-device-row').hidden = f.connection.value !== 'serial';
+}
+
+function renderMeshtasticForm(v) {
+  const f = $('#mt-form');
+  const s = v.settings;
+  f.enabled.checked = s.enabled;
+  f.connection.value = s.connection;
+  f.connection.querySelector('option[value="serial"]').disabled = !v.serial_supported && s.connection !== 'serial';
+  f.address.value = s.address || '';
+  f.device.value = s.device || (v.serial_devices[0] || '');
+  f.channel.value = s.channel;
+  f.position_seconds.value = s.position_seconds;
+  for (const k of ['send_positions', 'send_chat', 'send_alerts', 'send_text', 'show_nodes']) f[k].checked = s[k];
+  $('#mt-devices').innerHTML = v.serial_devices.map((d) => `<option value="${esc(d)}">`).join('');
+  const names = allGroups.map((g) => g.name);
+  if (!names.includes(s.group)) names.unshift(s.group);
+  $('#mt-group').innerHTML = names.map((g) => `<option${g === s.group ? ' selected' : ''}>${esc(g)}</option>`).join('');
+  $('#mt-to').innerHTML = names.map((g) => `<label class="chip"><input type="checkbox" value="${esc(g)}"${s.to_mesh.includes(g) ? ' checked' : ''}>${esc(g)}</label>`).join('');
+  mtConnectionRows();
+  const warn = [];
+  if (!v.serial_supported) warn.push(t('A radio on USB works when EdgeTAK runs on Linux; here, connect to it over Wi-Fi or Ethernet.'));
+  if (v.container && s.connection === 'serial') warn.push(t('EdgeTAK runs in a container: pass the radio in (devices and group_add in docker-compose.yml).'));
+  $('#mt-warnings').innerHTML = warn.map((w) => `<div class="issue info"><span class="status-icon info" aria-hidden="true">●</span> <span>${esc(w)}</span></div>`).join('');
+}
+
+function renderMeshtasticStatus(v) {
+  const st = v.status || {};
+  const s = v.settings;
+  $('#mt-state').innerHTML = !s.enabled ? `<span class="pill">${esc(t('off'))}</span>`
+    : st.connected ? `<span class="pill ok">${esc(t('connected'))}</span>`
+      : st.error ? `<span class="pill bad">${esc(t('not connected'))}</span>` : `<span class="pill warn">${esc(t('connecting'))}</span>`;
+  const ch = (st.channels || []).find((c) => c.index === s.channel);
+  $('#mt-channel-name').textContent = ch ? (ch.name || (ch.index === 0 ? t('primary') : '')) : '';
+  if (!s.enabled) {
+    $('#mt-status').innerHTML = '';
+    return;
+  }
+  const r = st.radio;
+  const rows = [];
+  if (r) {
+    rows.push([t('Radio'), `${esc(r.long_name || r.id)} <span class="mono muted" data-no-i18n>${esc(r.id)}</span>`]);
+    rows.push([t('Firmware'), `<span data-no-i18n>${esc(r.firmware || '–')}</span> · ${esc(st.protocol || '')}`]);
+  }
+  rows.push([t('Traffic'), `${st.from_mesh || 0} ${esc(t('heard from the mesh'))} · ${st.to_mesh || 0} ${esc(t('sent to it'))}` +
+    (st.limited ? ` · ${st.limited} ${esc(t('held back (airtime)'))}` : '') + (st.skipped ? ` · ${st.skipped} ${esc(t('not carried'))}` : '')]);
+  const nodes = (st.nodes || []).map((n) => `<tr><td>${esc(n.tak ? (n.callsign || n.long_name) : (n.long_name || n.id))}${n.tak ? ' <span class="pill">ATAK</span>' : ''}</td>
+    <td class="mono" data-no-i18n>${esc(n.id)}</td><td>${n.position ? esc(t('yes')) : '–'}</td>
+    <td>${n.hops >= 0 ? n.hops : '–'}${n.via_mqtt ? ' <span class="pill">MQTT</span>' : ''}</td><td>${n.snr ? n.snr.toFixed(1) : '–'}</td><td>${esc(ago(n.last_heard))}</td></tr>`).join('');
+  $('#mt-status').innerHTML = `
+    ${st.error && !st.connected ? `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">●</span> <span>${esc(st.error)}</span></div>` : ''}
+    <dl class="kv">${rows.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${val}</dd>`).join('')}</dl>
+    <h3>${esc(t('Heard on the mesh'))}</h3>
+    ${nodes ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('Name'))}</th><th>${esc(t('Node'))}</th><th>${esc(t('Position'))}</th><th>${esc(t('Hops'))}</th><th>SNR</th><th>${esc(t('Last heard'))}</th></tr></thead><tbody>${nodes}</tbody></table></div>`
+    : `<p class="muted">${esc(t('No radios heard in the last 24 hours'))}</p>`}
+    <details><summary class="muted">${esc(t('Radio log'))}</summary><pre class="notes" data-no-i18n>${esc((st.log || []).join('\n') || '—')}</pre></details>`;
+}
+
+$('#mt-form').connection.addEventListener('change', mtConnectionRows);
+
+$('#mt-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    enabled: f.enabled.checked, connection: f.connection.value, address: f.address.value.trim(), device: f.device.value.trim(),
+    channel: Number(f.channel.value) || 0, group: f.group.value, to_mesh: [...$('#mt-to').querySelectorAll('input:checked')].map((i) => i.value),
+    send_positions: f.send_positions.checked, send_chat: f.send_chat.checked, send_alerts: f.send_alerts.checked,
+    send_text: f.send_text.checked, show_nodes: f.show_nodes.checked, position_seconds: Number(f.position_seconds.value) || 0,
+  };
+  const v = await api('PUT', 'api/meshtastic', body);
+  document.activeElement?.blur();
+  renderMeshtasticForm(v);
+  renderMeshtasticStatus(v);
+  toast(body.enabled ? 'Meshtastic gateway on' : 'Meshtastic gateway off');
 }));
 
 // ---- extensions ----

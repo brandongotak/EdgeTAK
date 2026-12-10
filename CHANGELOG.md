@@ -10,6 +10,43 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0-rc.1 (2026-12-10)
+
+A pre-release.
+
+**Meshtastic gateway.** Settings → Meshtastic gateway connects a
+Meshtastic LoRa radio, over Wi-Fi or Ethernet (its address, port 4403) or
+USB when EdgeTAK runs on Linux, and brings the people on its mesh onto the
+map:
+- ATAK users with the Meshtastic plugin: positions, GeoChat and
+  emergencies, in both the original TAK format and the compressed TAK v2
+  format that firmware 2.8 and later use.
+- Radios without ATAK, if ticked, as markers under their radio name, with
+  their channel messages in All Chat Rooms.
+
+Going out over the radio, from the groups you choose:
+- Chat, as ATAK chat and as plain Meshtastic text for the Meshtastic apps.
+- Emergencies, at most once a minute each.
+- The positions of devices connected to EdgeTAK, each at most every five
+  minutes by default, within an overall airtime limit.
+- Direct messages only when addressed to a radio on the mesh; messages
+  between server users never go over the air.
+
+The card shows the radio, its firmware, the radios heard in the last
+24 hours and the radio's log, which says when a direct message wasn't
+delivered. Drawings, markers and routes from the plugin, and fragmented
+messages, aren't carried yet.
+
+The gateway includes Meshtastic's TAKPacket compression dictionaries
+(GPL-3.0; see `internal/meshtastic/dict/NOTICE.md`).
+
+**Upgrading:** the installer's service no longer uses
+`PrivateDevices=yes`; it allows USB serial ports only
+(`DevicePolicy=closed`, `/dev/ttyUSB*` and `/dev/ttyACM*`) and adds the
+`dialout` group where it exists. Run the installer again to get it. In
+Docker, pass the radio in with the commented `devices` and `group_add`
+lines in `docker-compose.yml`.
+
 ## v1.22.0 (2026-12-09)
 
 Includes everything from the v1.21.0 pre-releases, which had no final

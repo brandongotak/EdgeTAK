@@ -278,6 +278,8 @@ type db struct {
 	Extensions map[string]ExtensionSettings `json:"extensions,omitempty"`
 
 	Mesh MeshSettings `json:"mesh"`
+
+	Meshtastic MeshtasticSettings `json:"meshtastic"`
 }
 
 // MeshSettings are the mesh bridge's: ATAK's multicast (mesh) network on
@@ -332,6 +334,50 @@ func (m MeshSettings) Normalized(anonGroup string) MeshSettings {
 	}
 	if m.Interfaces == nil {
 		m.Interfaces = []string{}
+	}
+	return m
+}
+
+// MeshtasticSettings are the Meshtastic gateway's: a LoRa radio on one
+// side, EdgeTAK's groups on the other (see internal/meshtastic).
+type MeshtasticSettings struct {
+	Enabled bool `json:"enabled"`
+	// Connection is "tcp" (Address: the radio's host[:port] on the
+	// network) or "serial" (Device: its USB serial port).
+	Connection string `json:"connection"`
+	Address    string `json:"address"`
+	Device     string `json:"device"`
+	// Channel is the radio's channel used (0 = primary).
+	Channel int `json:"channel"`
+	// Group is where what's heard goes; ToMesh are the groups whose
+	// traffic is sent out.
+	Group  string   `json:"group"`
+	ToMesh []string `json:"to_mesh"`
+	// What is sent out: server users' positions, GeoChat, emergencies, and
+	// chat also as plain Meshtastic text, for the Meshtastic apps.
+	SendPositions bool `json:"send_positions"`
+	SendChat      bool `json:"send_chat"`
+	SendAlerts    bool `json:"send_alerts"`
+	SendText      bool `json:"send_text"`
+	// ShowNodes: radios without ATAK appear on the map too.
+	ShowNodes bool `json:"show_nodes"`
+	// PositionSeconds: at most one position of each user this often.
+	PositionSeconds int `json:"position_seconds"`
+}
+
+// Normalized fills in the defaults.
+func (m MeshtasticSettings) Normalized(anonGroup string) MeshtasticSettings {
+	if m.Connection != "serial" {
+		m.Connection = "tcp"
+	}
+	if m.Group == "" {
+		m.Group = anonGroup
+	}
+	if m.ToMesh == nil {
+		m.ToMesh = []string{m.Group}
+	}
+	if m.PositionSeconds <= 0 {
+		m.PositionSeconds = 300
 	}
 	return m
 }
@@ -1443,6 +1489,12 @@ func (s *Store) UpdateGroup(name, newName, description string) ([]string, error)
 		if i := slices.Index(s.db.Mesh.ToMesh, name); i >= 0 {
 			s.db.Mesh.ToMesh[i] = newName
 		}
+		if s.db.Meshtastic.Group == name {
+			s.db.Meshtastic.Group = newName
+		}
+		if i := slices.Index(s.db.Meshtastic.ToMesh, name); i >= 0 {
+			s.db.Meshtastic.ToMesh[i] = newName
+		}
 	}
 	return affected, s.save()
 }
@@ -1473,6 +1525,10 @@ func (s *Store) DeleteGroup(name string) ([]string, error) {
 		s.db.Mesh.Group = "" // the anonymous group
 	}
 	s.db.Mesh.ToMesh = slices.DeleteFunc(s.db.Mesh.ToMesh, func(g string) bool { return g == name })
+	if s.db.Meshtastic.Group == name {
+		s.db.Meshtastic.Group = "" // the anonymous group
+	}
+	s.db.Meshtastic.ToMesh = slices.DeleteFunc(s.db.Meshtastic.ToMesh, func(g string) bool { return g == name })
 	return affected, s.save()
 }
 
@@ -3452,6 +3508,29 @@ func (s *Store) SetMesh(m MeshSettings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.db.Mesh = m
+	return s.save()
+}
+
+// ---- Meshtastic gateway ----
+
+// Meshtastic returns the Meshtastic gateway's settings; a server that never
+// saved them sends chat, emergencies, plain text and positions, and shows
+// every radio.
+func (s *Store) Meshtastic() MeshtasticSettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	m := s.db.Meshtastic
+	if m.PositionSeconds == 0 && !m.Enabled && m.Group == "" {
+		m.SendPositions, m.SendChat, m.SendAlerts, m.SendText, m.ShowNodes = true, true, true, true, true
+	}
+	m.ToMesh = slices.Clone(m.ToMesh)
+	return m
+}
+
+func (s *Store) SetMeshtastic(m MeshtasticSettings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.db.Meshtastic = m
 	return s.save()
 }
 
