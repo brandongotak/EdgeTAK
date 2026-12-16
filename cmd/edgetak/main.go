@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/brandongotak/EdgeTAK/internal/logbuf"
 	"log/slog"
 	"net"
 	"os"
@@ -182,7 +183,8 @@ func main() {
 	if *healthCheck {
 		os.Exit(healthcheck(cfg))
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.LogLevel)}))
+	logs := logbuf.New(5000) // the console's Server log
+	log := slog.New(logs.Handler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.LogLevel)})))
 
 	a, err := app.New(cfg, *dataDir, version, log)
 	if err != nil {
@@ -194,7 +196,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, restart := context.WithCancel(ctx)
-	a.ConfigPath, a.Restart = *cfgPath, restart
+	a.ConfigPath, a.Restart, a.Logs = *cfgPath, restart, logs
 	wait, err := a.Start(ctx)
 	if err != nil {
 		fatal(err)

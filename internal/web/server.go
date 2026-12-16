@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/brandongotak/EdgeTAK/internal/logbuf"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -90,6 +91,7 @@ type Server struct {
 	MediaMTX       *mediamtx.Manager // nil unless EdgeTAK runs MediaMTX itself
 	Health         *health.Sampler
 	Log            *slog.Logger
+	Logs           *logbuf.Buffer // recent log lines (Server log page); nil: not kept
 	PackageDir     string
 	NodeID         string
 	Version        string
@@ -207,6 +209,9 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.metricsRoutes(mux)
 	s.xmppRoutes(mux)
 	s.mumbleRoutes(mux)
+	s.networkRoutes(mux)
+	s.logRoutes(mux)
+	s.groupPolicyRoutes(mux)
 	s.mrRoutes(mux)
 	s.shareRoutes(mux)
 	s.elevationRoutes(mux)

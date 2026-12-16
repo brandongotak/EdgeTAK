@@ -138,6 +138,7 @@ $('#logout').addEventListener('click', async () => {
 const loaders = {
   dashboard: loadDashboard,
   health: loadHealth,
+  network: loadNetwork,
   medevac: loadMedevac,
   users: () => Promise.all([loadUsers(), loadLDAP()]),
   events: loadEvents,
@@ -169,6 +170,7 @@ const loaders = {
   ai: loadAI,
   extensions: loadExtensions,
   audit: () => loadAudit(),
+  serverlog: () => { slogLast = ''; return loadServerLog(); },
   settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadLetsEncrypt(), loadMesh(), loadMeshtastic(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
 };
 
@@ -253,6 +255,10 @@ function selectTab(name) {
     pollTimer = setInterval(guard(loadSendLive), 5000); // Inbox updates
   } else if (name === 'chat') {
     pollTimer = setInterval(() => loadChat().catch(() => {}), 5000); // new messages
+  } else if (name === 'serverlog') {
+    pollTimer = setInterval(() => { if ($('#slog-follow').checked) loadServerLog().catch(() => {}); }, 5000);
+  } else if (name === 'network') {
+    pollTimer = setInterval(() => loadNetwork().catch(() => {}), 5000);
   } else if (name === 'medevac') {
     pollTimer = setInterval(() => loadMedevac().catch(() => {}), 5000);
   } else if (name === 'xmpp') {
@@ -2602,26 +2608,43 @@ function userGroupPills(u) {
   }).join('');
 }
 
+let groupsData = [];
+
+// The policy pills under a group's name.
+function groupPolicyPills(g) {
+  const p = [];
+  if (g.locked) p.push(`<span class="pill warn">🔒 ${esc(t('locked'))}</span>`);
+  if (g.auto_join) p.push(`<span class="pill ok">${esc(t('auto-join'))}</span>`);
+  if (g.default_access !== 'both' && (g.auto_join || g.locked)) p.push(`<span class="pill">${esc(t(g.default_access === 'in' ? 'joins in (receive)' : 'joins out (send)'))}</span>`);
+  if (g.member_days) p.push(`<span class="pill">${esc(t(`members leave after ${plural(g.member_days, 'day')}`))}</span>`);
+  return p.length ? `<div class="group-policies">${p.join('')}</div>` : '';
+}
+
 async function loadGroups() {
   const [groups, users] = await Promise.all([api('GET', 'api/groups'), api('GET', 'api/users')]);
+  groupsData = groups;
   const userOptions = users.map((u) => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join('');
   $('#groups-table tbody').innerHTML = groups.map((g) => {
-    const members = g.members.map((m) => `<span class="member pill">${esc(m.username)}${DIR_LABEL[m.direction] ? ` <span class="dir">${DIR_LABEL[m.direction]}</span>` : ''}<button title="Remove from group" data-remove="${esc(m.username)}" data-group="${esc(g.name)}">×</button></span>`).join('');
+    const members = g.members.map((m) => {
+      const leaves = m.expires ? t(`leaves ${new Date(m.expires).toLocaleDateString()}`) : '';
+      return `<span class="member pill"${leaves ? ` title="${esc(leaves)}"` : ''}>${esc(m.username)}${DIR_LABEL[m.direction] ? ` <span class="dir">${DIR_LABEL[m.direction]}</span>` : ''}${m.expires ? ' <span class="dir">⏱</span>' : ''}${g.locked ? '' : `<button title="Remove from group" data-remove="${esc(m.username)}" data-group="${esc(g.name)}">×</button>`}</span>`;
+    }).join('');
     const implicit = g.builtin ? '<div class="muted">Also: users without groups and plaintext TCP clients</div>' : '';
     return `<tr>
-      <td><strong>${esc(g.name)}</strong>${g.description ? `<div class="muted">${esc(g.description)}</div>` : ''}</td>
+      <td><strong>${esc(g.name)}</strong>${g.description ? `<div class="muted">${esc(g.description)}</div>` : ''}${groupPolicyPills(g)}</td>
       <td>${members || '<span class="muted">no members</span>'}${implicit}</td>
-      <td><form class="addmember" data-group="${esc(g.name)}">
+      <td>${g.locked ? '<span class="muted">locked</span>' : `<form class="addmember" data-group="${esc(g.name)}">
         <select name="user" required><option value="">user…</option>${userOptions}</select>
         <select name="direction"><option value="both">in + out</option><option value="in">in (receive)</option><option value="out">out (send)</option></select>
         <button class="small" type="submit">Add</button>
-      </form></td>
+      </form>`}</td>
       <td>${g.online}</td>
       <td>${esc(g.created)}</td>
       <td class="actions">
-        <button class="small" data-act="describe" data-group="${esc(g.name)}" data-desc="${esc(g.description)}">Description</button>
+        <button class="small" data-act="policy" data-group="${esc(g.name)}">Policies</button>
+        ${g.locked ? '' : `<button class="small" data-act="describe" data-group="${esc(g.name)}" data-desc="${esc(g.description)}">Description</button>
         ${g.builtin ? '' : `<button class="small" data-act="rename" data-group="${esc(g.name)}">Rename</button>
-        <button class="small danger" data-act="delete" data-group="${esc(g.name)}">Delete</button>`}
+        <button class="small danger" data-act="delete" data-group="${esc(g.name)}">Delete</button>`}`}
       </td></tr>`;
   }).join('') || emptyRow(6, 'No groups');
 }
@@ -2647,9 +2670,10 @@ $('#groups-table').addEventListener('submit', guard(async (e) => {
 
 $('#groups-table').addEventListener('click', guard(async (e) => {
   const b = e.target.closest('button');
-  if (!b || b.type === 'submit') return;
+  if (!b || b.closest('form.addmember')) return; // a button with no type is 'submit' outside forms too
   const group = b.dataset.group;
   const path = `api/groups/${encodeURIComponent(group)}`;
+  if (b.dataset.act === 'policy') return openGroupPolicy(group);
   if (b.dataset.remove) {
     await api('DELETE', `${path}/members/${encodeURIComponent(b.dataset.remove)}`);
     toast(`${b.dataset.remove} removed from ${group}`);
@@ -2671,6 +2695,82 @@ $('#groups-table').addEventListener('click', guard(async (e) => {
   }
   loadGroups();
 }));
+
+function openGroupPolicy(name) {
+  const g = groupsData.find((x) => x.name === name);
+  if (!g) return;
+  const f = $('#gpolicy-form');
+  f.dataset.group = name;
+  $('#gpolicy-name').textContent = name;
+  f.default_access.value = g.default_access;
+  f.auto_join.checked = g.auto_join;
+  f.member_days.value = g.member_days;
+  f.locked.checked = g.locked;
+  // Users without groups are in the anonymous group already.
+  f.querySelector('.gpolicy-members').hidden = g.builtin;
+  $('#gpolicy-everyone').disabled = g.locked;
+  $('#gpolicy-everyone-note').textContent = t(g.locked ? 'Unlock the group first.' : 'Every local user who isn\'t a member joins it, as New members join says.');
+  $('#gpolicy-error').textContent = '';
+  $('#gpolicy-dialog').showModal();
+}
+
+$('#gpolicy-form').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'save') return;
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('PUT', `api/groups/${encodeURIComponent(f.dataset.group)}/policy`, {
+      default_access: f.default_access.value, auto_join: f.auto_join.checked && !f.querySelector('.gpolicy-members').hidden,
+      member_days: f.querySelector('.gpolicy-members').hidden ? 0 : Number(f.member_days.value) || 0, locked: f.locked.checked,
+    });
+  } catch (err) {
+    $('#gpolicy-error').textContent = err.message;
+    return;
+  }
+  $('#gpolicy-dialog').close();
+  toast('Group policies saved');
+  loadGroups();
+});
+
+$('#gpolicy-everyone').addEventListener('click', guard(async () => {
+  const f = $('#gpolicy-form');
+  const name = f.dataset.group;
+  if (!confirm(t(`Add every local user who isn't in ${name} to it?`))) return;
+  const r = await api('POST', `api/groups/${encodeURIComponent(name)}/add-everyone`);
+  toast(t(`${plural(r.added.length, 'user')} added to ${name}`));
+  loadGroups();
+}));
+
+// ---------- server log ----------
+
+const SLOG_PILL = { ERROR: 'bad', WARN: 'warn', INFO: '', DEBUG: '' };
+let slogLast = '';
+
+function slogQuery() {
+  return `level=${encodeURIComponent($('#slog-level').value)}&q=${encodeURIComponent($('#slog-q').value.trim())}`;
+}
+
+async function loadServerLog() {
+  const v = await api('GET', `api/logs?${slogQuery()}`);
+  const c = v.counts_24h || {};
+  $('#slog-summary').textContent = `${t(`${plural(c.error || 0, 'error')} and ${plural(c.warn || 0, 'warning')} in the last 24 hours`)}${v.started ? ' · ' + t(`kept since ${date(v.started)}`) : ''}`;
+  const rows = v.entries.slice().reverse();
+  const key = rows.length ? `${rows[0].seq}/${rows.length}/${slogQuery()}` : slogQuery();
+  if (key === slogLast) return; // nothing new: keep the reader's place
+  slogLast = key;
+  $('#slog-table tbody').innerHTML = rows.map((e) => `<tr class="slog-${e.level.toLowerCase()}">
+    <td class="nowrap">${esc(new Date(e.time).toLocaleString())}</td>
+    <td><span class="pill ${SLOG_PILL[e.level] || ''}">${esc(t({ ERROR: 'error', WARN: 'warning', INFO: 'info', DEBUG: 'debug' }[e.level] || e.level))}</span></td>
+    <td data-no-i18n>${esc(e.msg)}${e.attrs ? `<div class="muted mono slog-attrs">${esc(e.attrs)}</div>` : ''}</td></tr>`).join('')
+    || emptyRow(3, t(v.matching === 0 && $('#slog-level').value !== 'info' ? 'No warnings or errors kept' : 'Nothing matches'));
+  if (v.matching > v.entries.length) {
+    $('#slog-table tbody').insertAdjacentHTML('beforeend', emptyRow(3, t(`Showing the newest ${v.entries.length} of ${v.matching}; download the log for all of them.`)));
+  }
+}
+
+$('#slog-level').addEventListener('change', guard(loadServerLog));
+$('#slog-q').addEventListener('input', () => { clearTimeout(loadServerLog.t); loadServerLog.t = setTimeout(guard(loadServerLog), 300); });
+$('#slog-download').addEventListener('click', guard(() => download('GET', `api/logs/download?${slogQuery()}`, null, 'edgetak-log.txt')));
 
 // ---------- certificates ----------
 
@@ -3395,6 +3495,257 @@ $('#mumble-restart').addEventListener('click', guard(async () => {
   if (!confirm(t('Restart the Mumble server? Connected apps reconnect by themselves within a few seconds.'))) return;
   renderMumble(await api('POST', 'api/mumble/restart'));
   toast('Mumble server restarted');
+}));
+
+// ---------- network ----------
+//
+// Every connected device sorted into radio networks (by address range),
+// the internet or other local addresses; gateways that relay other devices
+// show those inside them. Ping is for devices with an address.
+
+let netView = null;
+let netEdit = null; // the radio networks being edited
+let netDirty = false;
+const netOpen = new Set(); // boxes showing all their devices
+const netPings = new Map(); // ip -> { ms, error }
+const NET_CAP = 24;
+
+async function loadNetwork() {
+  renderNetwork(await api('GET', 'api/network'));
+}
+
+function netFresh(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  return s < 120 ? 'ok' : s < 900 ? 'warn' : 'stale';
+}
+
+const netCount = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function netName(d) {
+  return d.callsign || d.user || d.ip || d.uid;
+}
+
+function netMatch(d, q) {
+  return !q || [d.callsign, d.user, d.ip, d.uid, d.platform].some((x) => x && x.toLowerCase().includes(q));
+}
+
+function netPingHTML(ip) {
+  const p = ip && netPings.get(ip);
+  if (!p) return '';
+  if (p.pending) return `<span class="pill">${esc(t('pinging…'))}</span>`;
+  return p.error ? `<span class="pill bad">${esc(t(p.error))}</span>` : `<span class="pill ok">${esc(t(`ping ${p.ms.toFixed(p.ms < 10 ? 1 : 0)} ms`))}</span>`;
+}
+
+function netDeviceHTML(d, compact) {
+  const name = netName(d);
+  const fresh = netFresh(d.heard);
+  const user = d.user && d.user !== name ? d.user : '';
+  const kind = [d.transport ? d.transport.toUpperCase() : '', d.platform].filter(Boolean).join(' · ');
+  if (compact) {
+    const details = [user, d.ip, kind].filter(Boolean).join(' · ');
+    return `<button type="button" class="net-dot ${fresh}" data-net-dev="${esc(d.key)}" title="${esc(`${name}${details ? ' · ' + details : ''} · ${ago(d.heard)}`)}" aria-label="${esc(name)}"></button>`;
+  }
+  const rtt = d.rtt_ms != null ? `<span>${esc(t(`RTT ${d.rtt_ms.toFixed(d.rtt_ms < 10 ? 1 : 0)} ms`))}</span>` : '';
+  const actions = [
+    d.ip && d.network !== 'internet' ? `<button type="button" class="small" data-net-ping="${esc(d.ip)}">${esc(t('Ping'))}</button>` : '',
+    hasPos(d) ? `<button type="button" class="small" data-net-map="${esc(d.key)}">${esc(t('Map'))}</button>` : '',
+    d.client ? `<button type="button" class="small danger" data-net-drop="${d.client}">${esc(t('Disconnect'))}</button>` : '',
+  ].join(' ');
+  return `<div class="net-dev">
+    <span class="status-icon net-fresh ${fresh}" aria-hidden="true">●</span>
+    <div class="net-dev-main"><strong data-no-i18n>${esc(name)}</strong>${user ? ` <span class="muted" data-no-i18n>${esc(user)}</span>` : ''}${d.ip ? ` <span class="muted mono">${esc(d.ip)}</span>` : ''}
+      <div class="net-dev-meta muted">${kind ? `<span data-no-i18n>${esc(kind)}</span>` : ''}<span>${esc(t(`heard ${ago(d.heard)}`))}</span>${rtt}${netPingHTML(d.ip)}</div></div>
+    <div class="row-actions">${actions}</div>
+  </div>`;
+}
+
+// netList shows up to NET_CAP devices, then a button for the rest.
+function netList(key, devs, compact) {
+  const all = netOpen.has(key);
+  const shown = all ? devs : devs.slice(0, NET_CAP);
+  let html = shown.map((d) => netDeviceHTML(d, compact)).join('');
+  if (compact && shown.length) html = `<div class="net-dots">${html}</div>`;
+  if (devs.length > NET_CAP) {
+    html += `<button type="button" class="small ghost net-more" data-net-more="${esc(key)}">${all ? esc(t('Show fewer')) : esc(t(`+${devs.length - NET_CAP} more`))}</button>`;
+  }
+  return html;
+}
+
+function renderNetwork(v) {
+  netView = v;
+  if (!netDirty) netEdit = v.networks.map((n) => ({ id: n.id, name: n.name, ranges: n.ranges.join(', ') }));
+  drawNetwork();
+  if (!netDirty) drawNetEditor();
+}
+
+function drawNetwork() {
+  const v = netView;
+  if (!v) return;
+  const q = $('#net-search').value.trim().toLowerCase();
+  const compact = $('#net-compact').checked;
+  const showFed = $('#net-fed').checked;
+  const byKey = new Map(v.devices.map((d) => [d.key, d]));
+  const gwOwn = new Set(v.gateways.map((g) => g.device).filter(Boolean));
+  const direct = v.devices.filter((d) => !d.gateway);
+  const total = v.devices.length;
+  $('#net-summary').textContent = `${t(netCount(total, 'device'))} · ${t(netCount(v.gateways.length, 'gateway'))}${v.rtt ? '' : ' · ' + t('round-trip times are measured on Linux servers')}`;
+
+  const boxes = v.groups.map((g) => {
+    const gws = v.gateways.filter((w) => w.network === g.id);
+    const devs = direct.filter((d) => d.network === g.id && !gwOwn.has(d.key) && netMatch(d, q));
+    const inGroup = v.devices.filter((d) => d.network === g.id);
+    const pingable = g.kind !== 'internet' ? [...new Set(inGroup.map((d) => d.ip).filter(Boolean))] : [];
+    const gwHTML = gws.map((w) => {
+      const own = w.device && byKey.get(w.device);
+      const relayed = v.devices.filter((d) => d.gateway === w.key && netMatch(d, q));
+      if (q && !relayed.length && !(own && netMatch(own, q))) return '';
+      const kind = { connection: 'gateway', meshtastic: 'Meshtastic', mesh: 'multicast', extension: 'extension' }[w.kind] || w.kind;
+      return `<div class="net-gw">
+        <div class="net-gw-head"><strong data-no-i18n>${esc(w.kind === 'meshtastic' || w.kind === 'mesh' ? t(w.name) : w.name)}</strong> <span class="pill">${esc(t(kind))}</span>
+          <span class="muted">${esc(t(`relays ${netCount(v.devices.filter((d) => d.gateway === w.key).length, 'device')}`))}</span></div>
+        ${own ? netDeviceHTML(own, false) : ''}
+        <div class="net-gw-body">${netList(w.key, relayed, compact) || `<p class="muted">${esc(t('No matching devices'))}</p>`}</div>
+      </div>`;
+    }).join('');
+    if (q && !devs.length && !gwHTML) return '';
+    const kindLabel = { radio: 'radio network', local: 'local', internet: 'internet', server: 'this server' }[g.kind];
+    return `<div class="net-box ${g.kind}">
+      <div class="net-box-head">
+        <div><h3 data-no-i18n>${esc(g.kind === 'radio' ? g.name : t(g.name))}</h3> <span class="pill">${esc(t(kindLabel))}</span>
+          ${g.ranges ? `<div class="muted mono">${esc(g.ranges.join(', '))}</div>` : ''}</div>
+        <span class="spacer"></span>
+        <span class="muted">${esc(t(netCount(inGroup.length, 'device')))}</span>
+        ${pingable.length ? `<button type="button" class="small" data-net-pingall="${esc(g.id)}">${esc(t('Ping all'))}</button>` : ''}
+      </div>
+      ${gwHTML}
+      ${netList(g.id, devs, compact) || (gwHTML ? '' : `<p class="muted">${esc(t(q ? 'No matching devices' : 'No devices are connected from this network'))}</p>`)}
+    </div>`;
+  });
+
+  if (showFed) {
+    for (const f of v.federates) {
+      const users = f.users.filter((u) => netMatch(u, q));
+      if (q && !users.length) continue;
+      const devs = users.map((u) => ({ key: 'f' + f.id + '/' + u.uid, uid: u.uid, callsign: u.callsign, heard: u.heard }));
+      const state = f.state === 'connected' ? 'ok' : f.state === 'connecting' ? 'warn' : 'bad';
+      boxes.push(`<div class="net-box federation">
+        <div class="net-box-head">
+          <div><h3 data-no-i18n>${esc(f.name)}</h3> <span class="pill">${esc(t('federation'))}</span> <span class="pill ${state}">${esc(t(f.state))}</span>
+            <div class="muted">${esc(t('People heard from it in the last 24 hours'))}</div></div>
+          <span class="spacer"></span><span class="muted">${esc(t(netCount(f.users.length, 'device')))}</span>
+        </div>
+        ${netList('f' + f.id, devs, compact) || `<p class="muted">${esc(t('Nobody heard from it yet'))}</p>`}
+      </div>`);
+    }
+  }
+  const html = boxes.filter(Boolean).join('');
+  $('#net-diagram').innerHTML = `<div class="net-server"><span class="status-icon ok" aria-hidden="true">●</span> <strong data-no-i18n>${esc(status ? status.server_name : 'EdgeTAK')}</strong></div>
+    <div class="net-grid">${html || `<div class="card"><p class="muted">${esc(t(q ? 'No matching devices' : 'No devices are connected.'))}</p></div>`}</div>`;
+}
+
+function drawNetEditor() {
+  $('#net-networks tbody').innerHTML = netEdit.map((n, i) => `<tr>
+    <td><input data-net-field="name" data-i="${i}" value="${esc(n.name)}" maxlength="80" placeholder="Mesh radios" aria-label="Name" autocomplete="off"></td>
+    <td><input data-net-field="ranges" data-i="${i}" value="${esc(n.ranges)}" class="mono" placeholder="10.20.0.0/16, 192.168.50.0/24" aria-label="Address ranges" autocomplete="off" style="width:100%"></td>
+    <td><div class="row-actions">${i ? `<button type="button" class="small ghost" data-net-up="${i}" title="Move up">↑</button>` : ''}<button type="button" class="small danger" data-net-del="${i}">${esc(t('Remove'))}</button></div></td></tr>`).join('')
+    || emptyRow(3, t('No radio networks yet'));
+  $('#net-save-state').textContent = netDirty ? t('Not saved yet') : '';
+}
+
+async function netPing(ips) {
+  for (const ip of ips) netPings.set(ip, { pending: true });
+  drawNetwork();
+  try {
+    const r = await api('POST', 'api/network/ping', { ips });
+    for (const ip of ips) netPings.set(ip, r.results[ip] || { error: 'no reply' });
+  } catch (e) {
+    for (const ip of ips) netPings.delete(ip);
+    throw e;
+  } finally {
+    drawNetwork();
+  }
+}
+
+function showNetDeviceOnMap(d) {
+  if (d.uid && markers.has(d.uid)) return focusClient(d.uid);
+  initMap();
+  if (!map) return;
+  setMapVisible(true, false);
+  map.invalidateSize();
+  fittedOnce = true;
+  map.setView([d.lat, d.lon], Math.max(map.getZoom(), 15));
+}
+
+$('#net-diagram').addEventListener('click', guard(async (e) => {
+  const b = e.target.closest('button');
+  if (!b || !netView) return;
+  const ds = b.dataset;
+  if (ds.netMore) {
+    if (netOpen.has(ds.netMore)) netOpen.delete(ds.netMore); else netOpen.add(ds.netMore);
+    return drawNetwork();
+  }
+  if (ds.netPing) return netPing([ds.netPing]);
+  if (ds.netPingall) {
+    const ips = [...new Set(netView.devices.filter((d) => d.network === ds.netPingall).map((d) => d.ip).filter(Boolean))];
+    return netPing(ips);
+  }
+  if (ds.netMap) {
+    const d = netView.devices.find((x) => x.key === ds.netMap);
+    if (d) showNetDeviceOnMap(d);
+    return;
+  }
+  if (ds.netDev) {
+    const d = netView.devices.find((x) => x.key === ds.netDev);
+    if (!d) return;
+    $('#net-search').value = d.callsign || d.ip || d.uid;
+    $('#net-compact').checked = false;
+    return drawNetwork();
+  }
+  if (ds.netDrop) {
+    const d = netView.devices.find((x) => String(x.client) === ds.netDrop);
+    if (!confirm(t(`Disconnect ${d ? netName(d) : ds.netDrop}? The device usually reconnects by itself within a minute.`))) return;
+    await api('POST', `api/clients/${ds.netDrop}/disconnect`);
+    toast('Disconnected');
+    return loadNetwork();
+  }
+}));
+
+$('#net-search').addEventListener('input', drawNetwork);
+for (const [id, key] of [['#net-fed', 'network.federation'], ['#net-compact', 'network.compact']]) {
+  $(id).checked = prefs.get(key, false);
+  $(id).addEventListener('change', () => { prefs.set(key, $(id).checked); drawNetwork(); });
+}
+
+$('#net-networks').addEventListener('input', (e) => {
+  const el = e.target.closest('[data-net-field]');
+  if (!el) return;
+  netEdit[Number(el.dataset.i)][el.dataset.netField] = el.value;
+  netDirty = true;
+  $('#net-save-state').textContent = t('Not saved yet');
+});
+$('#net-networks').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.netDel) netEdit.splice(Number(b.dataset.netDel), 1);
+  else if (b.dataset.netUp) {
+    const i = Number(b.dataset.netUp);
+    [netEdit[i - 1], netEdit[i]] = [netEdit[i], netEdit[i - 1]];
+  } else return;
+  netDirty = true;
+  drawNetEditor();
+});
+$('#net-add').addEventListener('click', () => {
+  netEdit.push({ id: '', name: '', ranges: '' });
+  netDirty = true;
+  drawNetEditor();
+  $(`#net-networks [data-net-field="name"][data-i="${netEdit.length - 1}"]`).focus();
+});
+$('#net-save').addEventListener('click', guard(async () => {
+  const networks = netEdit.map((n) => ({ id: n.id, name: n.name.trim(), ranges: n.ranges.split(/[\s,]+/).filter(Boolean) }));
+  const v = await api('PUT', 'api/network/networks', { networks });
+  netDirty = false;
+  renderNetwork(v);
+  toast('Radio networks saved');
 }));
 
 $('#xmpp-install-btn').addEventListener('click', guard(async () => {

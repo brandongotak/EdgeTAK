@@ -53,6 +53,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.extensionsStart(ctx)
 	s.schedulesStart(ctx)
 	s.ldapSyncStart(ctx)
+	s.groupPolicyStart(ctx)
 	s.eventsStart(ctx)
 	s.certWatchStart(ctx)
 	s.aiStart(ctx)

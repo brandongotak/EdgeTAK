@@ -62,6 +62,9 @@ var auditActions = map[string]string{
 	"POST /admin/api/mumble/install":                     "Installed the Mumble server",
 	"POST /admin/api/mumble/restart":                     "Restarted the Mumble server",
 	"POST /admin/api/mumble/remove":                      "Removed Mumble voice",
+	"PUT /admin/api/network/networks":                    "Changed radio networks",
+	"PUT /admin/api/groups/{name}/policy":                "Changed a group's policies",
+	"POST /admin/api/groups/{name}/add-everyone":         "Added everyone to a group",
 	"POST /admin/api/xmpp/restart":                       "Restarted Prosody",
 	"POST /admin/api/xmpp/rooms":                         "Added XMPP chat room",
 	"PUT /admin/api/xmpp/rooms/{node}":                   "Changed XMPP chat room",
@@ -217,6 +220,7 @@ var auditQuiet = map[string]bool{
 	"POST /admin/api/ai/test":              true,
 	"POST /admin/api/video/mediamtx/check": true,
 	"POST /admin/api/ldap/test":            true,
+	"POST /admin/api/network/ping":         true,
 	"POST /admin/api/webhooks/{id}/test":   true,
 	"DELETE /admin/api/audit":              true, // records its own entry, with the count
 }

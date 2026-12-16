@@ -57,6 +57,7 @@ type session struct {
 	identity   *Identity
 	groups     []string             // the groups the other side shares
 	remote     map[string]time.Time // UIDs and callsigns of the other side's users
+	heard      map[string]HeardUser // the other side's devices that sent positions, by UID
 	gen        int                  // inbound: the active ClientEventStream
 	filesSent  map[string]bool      // data packages the other side has, by hash
 	waiting    map[string]waitingAnnounce
@@ -92,7 +93,7 @@ type SessionStatus struct {
 
 func newSession(m *Manager, f store.Federate) *session {
 	return &session{m: m, fed: f, queue: make(chan *FederatedEvent, queueSize), rols: make(chan *ROL, rolQueueSize),
-		done: make(chan struct{}), state: "disconnected", remote: map[string]time.Time{},
+		done: make(chan struct{}), state: "disconnected", remote: map[string]time.Time{}, heard: map[string]HeardUser{},
 		filesSent: map[string]bool{}, waiting: map[string]waitingAnnounce{}}
 }
 
@@ -233,6 +234,49 @@ func (s *session) noteRemote(uid, callsign string) {
 	if callsign != "" {
 		s.remote["cs:"+callsign] = now
 	}
+}
+
+// HeardUser is a device on a federate's side and when its position last
+// arrived.
+type HeardUser struct {
+	UID      string    `json:"uid"`
+	Callsign string    `json:"callsign"`
+	Heard    time.Time `json:"heard"`
+}
+
+const (
+	heardFor = 24 * time.Hour
+	maxHeard = 2000
+)
+
+// noteHeard remembers a device on the other side that sent its position.
+func (s *session) noteHeard(uid, callsign string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if _, ok := s.heard[uid]; !ok && len(s.heard) >= maxHeard {
+		for k, h := range s.heard {
+			if now.Sub(h.Heard) > heardFor {
+				delete(s.heard, k)
+			}
+		}
+		if len(s.heard) >= maxHeard {
+			return
+		}
+	}
+	s.heard[uid] = HeardUser{uid, callsign, now}
+}
+
+func (s *session) heardUsers() []HeardUser {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []HeardUser{}
+	for _, h := range s.heard {
+		if time.Since(h.Heard) <= heardFor {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 func (s *session) noteContact(c *ContactListEntry) {

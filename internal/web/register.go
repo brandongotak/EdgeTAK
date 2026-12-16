@@ -165,6 +165,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		// A team signing up behind one NAT address shouldn't run into the limit.
 		s.signupLimiter.refund(remote)
 		s.Log.Info("user registered with invite", "user", u.Username, "groups", u.Groups, "remote", remote)
+		s.autoJoin(u.Username)
 		s.notify(notice{Kind: "signup", Title: "New account", Username: u.Username, Text: u.Username + " signed up with an invite."})
 		writeJSON(w, http.StatusCreated, s.signedUp(r, u.Username))
 	case reg.Mode == "open":
@@ -173,6 +174,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Log.Info("user registered (open sign-up)", "user", u.Username, "groups", u.Groups, "remote", remote)
+		s.autoJoin(u.Username)
 		s.notify(notice{Kind: "signup", Title: "New account", Username: u.Username, Text: u.Username + " signed up."})
 		writeJSON(w, http.StatusCreated, s.signedUp(r, u.Username))
 	case reg.Mode == "approval":
@@ -303,6 +305,10 @@ func (s *Server) approveRequest(w http.ResponseWriter, r *http.Request, id *iden
 		return
 	}
 	s.Log.Info("sign-up approved", "admin", id.Username, "user", u.Username, "groups", u.Groups)
+	s.autoJoin(u.Username)
+	if nu, ok := s.Store.User(u.Username); ok {
+		u = nu
+	}
 	writeJSON(w, http.StatusOK, newUserView(u, 0))
 }
 

@@ -10,6 +10,46 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0-rc.5 (2026-12-16)
+
+A pre-release. Also in this pre-release: everything in rc.4, rc.3, rc.2 and
+rc.1 below.
+
+**Network page** (Overview → Network). Every connected device, sorted by the
+network it connects from. Name the address ranges your radio networks use
+(such as `10.20.0.0/16`) and devices connecting from them are shown in that
+network; the rest are under Internet & cellular, Other local addresses or On
+this server (the Meshtastic radio, the ATAK mesh bridge, extensions). A
+connection that carries other devices' positions, such as a radio gateway or
+a phone relaying a mesh, is shown as a gateway with those devices inside it.
+Each device shows when it was last heard and, on Linux servers, its
+connection's round-trip time; **Ping** sends an ICMP ping to one device or a
+whole network, for checking radios, and **Disconnect** closes a connection.
+The **Federation** switch adds each federation partner with the people heard
+from it in the last 24 hours, and **Compact** shows devices as dots for big
+networks. Ping uses the system's unprivileged ping, which Linux allows by
+default on systemd distributions (`net.ipv4.ping_group_range`).
+
+**Server log** (Server → Server log). EdgeTAK's recent log lines in the
+console: errors, warnings or everything, searchable, and downloadable as a
+text file, with the last 24 hours' errors and warnings counted. It keeps the
+last 5,000 lines since EdgeTAK started.
+
+**Group policies** (Groups → Policies). For each group: how new members join
+(in + out, in or out); **auto-join**, so new users join it, with **Add every
+user now** for the users already there; **members leave** a number of days
+after joining, each removal recorded in the audit log; and **Locked**, so
+nobody can change its members, rename it or delete it by hand while
+auto-join and the membership length keep working. They apply to local
+users; directory (LDAP) users get their groups from the directory and event
+accounts from their event.
+
+**Fixes.**
+- On the Groups page, the Description, Rename, Delete and remove-member (×)
+  buttons did nothing.
+- A translated console page could freeze when a label's translation was the
+  same as the English.
+
 ## v1.23.0-rc.4 (2026-12-16)
 
 A pre-release. Also in this pre-release: everything in rc.3, rc.2 and rc.1

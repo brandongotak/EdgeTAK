@@ -40,6 +40,18 @@
   <p>Die Tabelle <strong>Geräte</strong> listet für jedes Gerät den Akkustand (und wie schnell er sinkt), die letzte Meldung, den GPS-Fix und die Verbindung auf, die schlimmsten Probleme zuerst. So erkennen Sie ein Telefon, dessen Akku gleich leer ist, bevor es wegfällt.</p>
 </article>
 
+<article class="help-topic" id="help-network" data-group="Übersicht" data-tab="network" data-title="Netzwerk">
+  <h2>Netzwerk</h2>
+  <p>Alle verbundenen Geräte, sortiert nach dem Netz, aus dem sie sich verbinden. Benennen Sie unter <strong>Funknetze</strong> die Adressbereiche Ihrer Funknetze (etwa <code>10.20.0.0/16</code>); Geräte, die sich von dort verbinden, erscheinen in diesem Netz, die übrigen unter <em>Internet &amp; Mobilfunk</em> (öffentliche und Provider-Adressen) oder <em>Andere lokale Adressen</em>. Geräte, die EdgeTAK selbst einbringt (das Meshtastic-Funkgerät, die ATAK-Mesh-Brücke, Erweiterungen), stehen unter <em>Auf diesem Server</em>.</p>
+  <ul>
+    <li><strong>Gateways:</strong> Eine Verbindung, die Positionen anderer Geräte überträgt (ein Funk-Gateway oder ein Telefon, das ein Mesh weiterleitet), erscheint als Gateway mit den weitergeleiteten Geräten darin.</li>
+    <li><strong>Gehört:</strong> Der Punkt ist grün, wenn das Gerät in den letzten 2 Minuten gehört wurde, gelb innerhalb von 15 Minuten und danach grau. Auf einem Linux-Server zeigt jede Verbindung außerdem ihre vom System gemessene Umlaufzeit (RTT).</li>
+    <li><strong>Ping</strong> sendet einen ICMP-Ping an die Adresse eines Geräts, mit <strong>Alle anpingen</strong> an alle Geräte eines Netzes; damit prüfen Sie Funkgeräte. Geräte im Internet werden nicht angepingt: Ein verbundenes Gerät spricht bereits mit dem Server. Nur die Adressen auf dieser Seite können angepingt werden.</li>
+    <li><strong>Trennen</strong> schließt die Verbindung eines Geräts; meist verbindet es sich von selbst wieder.</li>
+    <li><strong>Föderation</strong> fügt jeden Föderationspartner hinzu, mit den in den letzten 24 Stunden von dort gehörten Personen. <strong>Kompakt</strong> zeigt Geräte als Punkte, für große Netze, und jedes Netz zeigt bis zu 24 Geräte, bis Sie den Rest anfordern.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-medevac" data-group="Übersicht" data-tab="medevac" data-title="MEDEVAC">
   <h2>MEDEVAC</h2>
   <p>9-Liner-MEDEVAC-Anforderungen aus dem MedLine-Werkzeug von ATAK erscheinen hier, die neuesten zuerst, sobald ein Gerät eine sendet; der Tab MEDEVAC zeigt, wie viele aktiv sind, und die Konsole meldet neue.</p>
@@ -81,6 +93,14 @@
   <ul>
     <li><strong>Gruppe erstellen</strong> mit Name und Beschreibung; Mitglieder legen Sie unter <a data-goto="users">Benutzer</a> oder hier mit der Schaltfläche der Gruppe fest.</li>
     <li>Wenn Sie eine Gruppe löschen, wird sie bei ihren Mitgliedern entfernt.</li>
+  </ul>
+  <h3>Gruppenrichtlinien</h3>
+  <p>Die Schaltfläche <strong>Richtlinien</strong> einer Gruppe legt Regeln fest, die von selbst wirken. Sie gelten für lokale Benutzer; Verzeichnisbenutzer (LDAP) erhalten ihre Gruppen aus dem Verzeichnis und Veranstaltungskonten von ihrer Veranstaltung.</p>
+  <ul>
+    <li><strong>Neue Mitglieder treten bei als</strong> in + out, in (empfangen) oder out (senden): So nehmen der automatische Beitritt und <strong>Jetzt alle Benutzer hinzufügen</strong> Personen auf.</li>
+    <li><strong>Automatischer Beitritt:</strong> Neue Benutzer (hier angelegt, selbst registriert oder bestätigt) treten der Gruppe bei. <strong>Jetzt alle Benutzer hinzufügen</strong> nimmt die vorhandenen Benutzer auf.</li>
+    <li><strong>Mitglieder verlassen die Gruppe</strong> eine Anzahl Tage nach dem Beitritt; die Plakette des Mitglieds zeigt, wann (⏱), und jede Entfernung steht im Audit-Protokoll. Für Mitglieder von vor der Regel zählt die Zeit ab dem Festlegen.</li>
+    <li><strong>Gesperrt:</strong> Niemand kann ihre Mitglieder von Hand ändern, sie umbenennen oder löschen, weder hier noch unter Benutzer. Automatischer Beitritt und Mitgliedsdauer wirken weiter.</li>
   </ul>
   <h3>Geräteprofile</h3>
   <p>Einstellungen und Dateien, die an die Geräte der Mitglieder einer Gruppe (oder aller Benutzer) gesendet werden: ATAK-Einstellungen (Schlüssel, Typ und Wert), <code>.pref</code>-Dateien, Plugin-APKs, Kartenquellen und Ebenen.</p>
@@ -432,6 +452,12 @@
   <p>Jede Änderung durch einen Administrator, mit wer, von wo, was und ob es geklappt hat; außerdem Anmeldungen, fehlgeschlagene Anmeldungen, gesperrte Adressen, Geräteeinbindungen und verwendete QR-Codes. Passwörter und Schlüssel werden nie aufgezeichnet.</p>
   <p>Durchsuchen Sie es, zeigen Sie nur Fehlschläge an und laden Sie es als CSV herunter. Wie lange es aufbewahrt wird, steht unter <a data-goto="settings">Einstellungen → Datenaufbewahrung</a> (standardmäßig für immer).</p>
   <p><strong>Protokoll leeren…</strong> löscht nach Ihrer Bestätigung alle Einträge; laden Sie vorher eine CSV herunter, wenn Sie sie brauchen. Das Leeren selbst bleibt als erster Eintrag des neuen Protokolls stehen.</p>
+</article>
+
+<article class="help-topic" id="help-serverlog" data-group="Server" data-tab="serverlog" data-title="Serverprotokoll">
+  <h2>Serverprotokoll</h2>
+  <p>Die neuesten Protokollzeilen von EdgeTAK, die neuesten zuerst, damit Sie einem Problem nachgehen können, ohne sich am Server anzumelden. Zeigen Sie Fehler, Warnungen und Fehler oder alles an, durchsuchen Sie die Zeilen und laden Sie sie als Textdatei herunter, um sie an Ihre Unterstützung zu senden. Die oberste Zeile zählt die Fehler und Warnungen der letzten 24 Stunden.</p>
+  <p>Die Seite behält die letzten 5.000 Zeilen seit dem Start von EdgeTAK. Das vollständige Protokoll steht im Systemjournal (<code>journalctl -u edgetak</code>) oder, unter Docker, in <code>docker logs</code>.</p>
 </article>
 
 <article class="help-topic" id="help-simulator" data-group="Server" data-tab="simulator" data-title="Simulator">

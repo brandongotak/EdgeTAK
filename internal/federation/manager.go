@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -444,6 +445,7 @@ func (m *Manager) handleInbound(s *session, fe *FederatedEvent) {
 	s.countIn()
 	if isContactSA(ev) {
 		s.noteRemote(ev.UID, ev.Detail.Contact.Callsign)
+		s.noteHeard(ev.UID, ev.Detail.Contact.Callsign)
 	}
 	groups := m.deliveryGroups(s.fed, fe.FederateGroups)
 	m.cfg.Router.Inject(ev, groups)
@@ -614,6 +616,19 @@ func uuidString() string {
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b[:])
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// Heard returns, by federate ID, the devices on each connected federate's
+// side heard from in the last 24 hours.
+func (m *Manager) Heard() map[string][]HeardUser {
+	m.mu.Lock()
+	sessions := maps.Clone(m.sessions)
+	m.mu.Unlock()
+	out := map[string][]HeardUser{}
+	for id, s := range sessions {
+		out[id] = s.heardUsers()
+	}
+	return out
 }
 
 // ListenerAddr is the address the inbound listener is bound to ("" when it

@@ -23,6 +23,11 @@ type groupView struct {
 	Builtin     bool           `json:"builtin"` // the anonymous group
 	Members     []store.Member `json:"members"`
 	Online      int            `json:"online"` // connected clients that receive this group
+
+	DefaultAccess string `json:"default_access"` // both, in, out
+	AutoJoin      bool   `json:"auto_join"`
+	MemberDays    int    `json:"member_days"`
+	Locked        bool   `json:"locked"`
 }
 
 func (s *Server) groupRoutes(mux *http.ServeMux) {
@@ -46,6 +51,7 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request, _ *identity)
 		out = append(out, groupView{
 			Name: g.Name, Description: g.Description, Created: g.Created.Format("2006-01-02"),
 			Builtin: g.Name == s.Cfg.AnonymousGroup, Members: g.Members, Online: online[g.Name],
+			DefaultAccess: g.Access(), AutoJoin: g.AutoJoin, MemberDays: g.MemberDays, Locked: g.Locked,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -78,6 +84,9 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request, id *identit
 	g, ok := s.Store.Group(name)
 	if !ok {
 		jsonError(w, http.StatusNotFound, "group not found")
+		return
+	}
+	if s.refuseLocked(w, name) {
 		return
 	}
 	var req struct {
@@ -130,6 +139,9 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request, id *identit
 		jsonError(w, http.StatusBadRequest, "the anonymous group cannot be deleted")
 		return
 	}
+	if s.refuseLocked(w, name) {
+		return
+	}
 	affected, err := s.Store.DeleteGroup(name)
 	if err != nil {
 		jsonError(w, http.StatusNotFound, "group not found")
@@ -168,6 +180,9 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, id *identi
 
 func (s *Server) membership(w http.ResponseWriter, r *http.Request, id *identity, dir string) {
 	group, user := r.PathValue("name"), r.PathValue("user")
+	if s.refuseLocked(w, group) {
+		return
+	}
 	if err := s.Store.SetMembership(group, user, dir); err != nil {
 		jsonError(w, http.StatusNotFound, "group or user not found")
 		return

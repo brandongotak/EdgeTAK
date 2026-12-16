@@ -58,6 +58,29 @@ type User struct {
 	TOTPPending  string   `json:"totp_pending,omitempty"` // being set up, not yet confirmed
 	TOTPLastStep int64    `json:"totp_last_step,omitempty"`
 	RecoveryHash []string `json:"recovery_hashes,omitempty"` // SHA-256 of unused recovery codes
+
+	// Joined is when the user joined each group they are in (for groups'
+	// membership length).
+	Joined map[string]time.Time `json:"joined,omitempty"`
+}
+
+// syncJoined records when new memberships started and forgets ended ones.
+func (u *User) syncJoined(now time.Time) {
+	for g := range u.Joined {
+		if u.Direction(g) == "" {
+			delete(u.Joined, g)
+		}
+	}
+	for _, l := range [][]string{u.Groups, u.GroupsIn, u.GroupsOut} {
+		for _, g := range l {
+			if _, ok := u.Joined[g]; !ok {
+				if u.Joined == nil {
+					u.Joined = map[string]time.Time{}
+				}
+				u.Joined[g] = now.UTC()
+			}
+		}
+	}
 }
 
 // TwoFactor reports whether the user signs in with an authenticator code.
@@ -138,7 +161,26 @@ type Group struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Created     time.Time `json:"created"`
+
+	// Policies. They apply to local users: directory users get their groups
+	// from the directory, and event accounts from their event.
+	DefaultAccess string `json:"default_access,omitempty"` // how auto-joined and bulk-added members join: "" (both ways), "in" or "out"
+	AutoJoin      bool   `json:"auto_join,omitempty"`      // new users join it
+	MemberDays    int    `json:"member_days,omitempty"`    // memberships end this many days after joining (0: never)
+	Locked        bool   `json:"locked,omitempty"`         // can't be changed by hand; its policies still run
 }
+
+// Access is the direction members join with ("both", "in" or "out").
+func (g *Group) Access() string {
+	if g.DefaultAccess == "in" || g.DefaultAccess == "out" {
+		return g.DefaultAccess
+	}
+	return "both"
+}
+
+// MembershipPolicy reports whether the group's auto-join and membership
+// length apply to u (local, non-event users).
+func MembershipPolicy(u *User) bool { return u.Source == "" && u.Event == "" }
 
 type Cert struct {
 	Serial     string    `json:"serial"` // hex
@@ -202,6 +244,8 @@ type db struct {
 	MeshRelay MeshRelaySettings `json:"meshrelay"`
 
 	Mumble MumbleSettings `json:"mumble"`
+
+	Network NetworkSettings `json:"network"`
 
 	VideoRecording RecordingSettings `json:"video_recording"`
 
@@ -519,6 +563,20 @@ type MumbleSettings struct {
 	UserIDs   map[string]int `json:"user_ids,omitempty"`   // EdgeTAK user -> Mumble user ID
 }
 
+// RadioNetwork names the addresses devices on one radio network connect
+// from, for the Network page.
+type RadioNetwork struct {
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Ranges []string `json:"ranges"` // CIDR ranges or single addresses
+}
+
+// NetworkSettings are the Network page's radio networks, in the order shown
+// (an address in more than one belongs to the first).
+type NetworkSettings struct {
+	Networks []RadioNetwork `json:"networks,omitempty"`
+}
+
 // XMPPRoom is a chat room made in the console; Groups limits it to those
 // groups' users (none: everyone).
 type XMPPRoom struct {
@@ -748,6 +806,7 @@ func cloneUser(u *User) *User {
 	c.GroupsOut = slices.Clone(u.GroupsOut)
 	c.Inactive = slices.Clone(u.Inactive)
 	c.RecoveryHash = slices.Clone(u.RecoveryHash)
+	c.Joined = maps.Clone(u.Joined)
 	return &c
 }
 
@@ -850,6 +909,7 @@ func (s *Store) RegisterWithInvite(code, username, passwordHash string) (*User, 
 	}
 	inv.Uses++
 	u := &User{Username: username, PasswordHash: passwordHash, Groups: slices.Clone(inv.Groups), Created: time.Now().UTC(), Event: inv.Event}
+	u.syncJoined(u.Created)
 	s.db.Users[username] = u
 	return cloneUser(u), s.save()
 }
@@ -862,6 +922,7 @@ func (s *Store) CreateUserWithHash(username, passwordHash string, groups []strin
 		return nil, err
 	}
 	u := &User{Username: username, PasswordHash: passwordHash, Groups: slices.Clone(groups), Created: time.Now().UTC()}
+	u.syncJoined(u.Created)
 	s.db.Users[username] = u
 	s.ensureGroupsLocked(groups)
 	return cloneUser(u), s.save()
@@ -1059,6 +1120,32 @@ func (s *Store) UpdateMumble(fn func(*MumbleSettings) error) (MumbleSettings, er
 		return MumbleSettings{}, err
 	}
 	return x, nil
+}
+
+func cloneNetwork(n NetworkSettings) NetworkSettings {
+	n.Networks = slices.Clone(n.Networks)
+	for i := range n.Networks {
+		n.Networks[i].Ranges = slices.Clone(n.Networks[i].Ranges)
+	}
+	return n
+}
+
+func (s *Store) Network() NetworkSettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneNetwork(s.db.Network)
+}
+
+func (s *Store) SetNetwork(n NetworkSettings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.db.Network
+	s.db.Network = cloneNetwork(n)
+	if err := s.save(); err != nil {
+		s.db.Network = old
+		return err
+	}
+	return nil
 }
 
 func (s *Store) CoTLogSettings() CoTLogSettings {
@@ -1430,8 +1517,10 @@ type GroupInfo struct {
 }
 
 type Member struct {
-	Username  string `json:"username"`
-	Direction string `json:"direction"` // both, in, out
+	Username  string    `json:"username"`
+	Direction string    `json:"direction"` // both, in, out
+	Joined    time.Time `json:"joined,omitzero"`
+	Expires   time.Time `json:"expires,omitzero"` // when the group's membership length ends it
 }
 
 // ensureGroupsLocked creates records for unknown group names. Callers hold s.mu.
@@ -1452,7 +1541,11 @@ func (s *Store) Groups() []GroupInfo {
 		gi := GroupInfo{Group: *g, Members: []Member{}}
 		for _, u := range s.db.Users {
 			if d := u.Direction(g.Name); d != "" {
-				gi.Members = append(gi.Members, Member{u.Username, d})
+				m := Member{Username: u.Username, Direction: d, Joined: u.Joined[g.Name]}
+				if g.MemberDays > 0 && MembershipPolicy(u) && !m.Joined.IsZero() {
+					m.Expires = m.Joined.AddDate(0, 0, g.MemberDays)
+				}
+				gi.Members = append(gi.Members, m)
 			}
 		}
 		sort.Slice(gi.Members, func(i, j int) bool { return gi.Members[i].Username < gi.Members[j].Username })
@@ -1508,6 +1601,10 @@ func (s *Store) UpdateGroup(name, newName, description string) ([]string, error)
 			if d := u.Direction(name); d != "" {
 				u.SetDirection(name, "")
 				u.SetDirection(newName, d)
+				if t, ok := u.Joined[name]; ok {
+					delete(u.Joined, name)
+					u.Joined[newName] = t
+				}
 				affected = append(affected, u.Username)
 			}
 		}
@@ -1559,6 +1656,7 @@ func (s *Store) DeleteGroup(name string) ([]string, error) {
 	for _, u := range s.db.Users {
 		if u.Direction(name) != "" {
 			u.SetDirection(name, "")
+			u.syncJoined(time.Now())
 			affected = append(affected, u.Username)
 		}
 	}
@@ -1590,7 +1688,125 @@ func (s *Store) SetMembership(group, username, dir string) error {
 		return ErrNotFound
 	}
 	u.SetDirection(group, dir)
+	u.syncJoined(time.Now())
 	return s.save()
+}
+
+// UpdateGroupPolicy changes a group's policies (fn may refuse with an error).
+func (s *Store) UpdateGroupPolicy(name string, fn func(g *Group) error) (*Group, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.db.Groups[name]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *g
+	if err := fn(&c); err != nil {
+		return nil, err
+	}
+	c.Name = name
+	s.db.Groups[name] = &c
+	if err := s.save(); err != nil {
+		s.db.Groups[name] = g
+		return nil, err
+	}
+	r := c
+	return &r, nil
+}
+
+// AutoJoin adds username to the auto-join groups it isn't in, with each
+// group's default access, and returns them. Directory users and event
+// accounts are left alone.
+func (s *Store) AutoJoin(username string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.db.Users[username]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if !MembershipPolicy(u) {
+		return nil, nil
+	}
+	var joined []string
+	for _, g := range s.db.Groups {
+		if g.AutoJoin && u.Direction(g.Name) == "" {
+			u.SetDirection(g.Name, g.Access())
+			joined = append(joined, g.Name)
+		}
+	}
+	if joined == nil {
+		return nil, nil
+	}
+	u.syncJoined(time.Now())
+	slices.Sort(joined)
+	return joined, s.save()
+}
+
+// AddEveryone adds every local user who isn't a member to the group, with
+// its default access, and returns them.
+func (s *Store) AddEveryone(name string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.db.Groups[name]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	var added []string
+	now := time.Now()
+	for _, u := range s.db.Users {
+		if MembershipPolicy(u) && u.Direction(name) == "" {
+			u.SetDirection(name, g.Access())
+			u.syncJoined(now)
+			added = append(added, u.Username)
+		}
+	}
+	slices.Sort(added)
+	if added == nil {
+		return nil, nil
+	}
+	return added, s.save()
+}
+
+// Expired is a membership a group's membership length ended.
+type Expired struct {
+	User, Group string
+}
+
+// ExpireMemberships ends the memberships older than their group's
+// membership length. A membership with no recorded start (from before the
+// policy, or an older version) starts now.
+func (s *Store) ExpireMemberships(now time.Time) ([]Expired, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Expired
+	changed := false
+	for _, g := range s.db.Groups {
+		if g.MemberDays <= 0 {
+			continue
+		}
+		for _, u := range s.db.Users {
+			if !MembershipPolicy(u) || u.Direction(g.Name) == "" {
+				continue
+			}
+			joined, ok := u.Joined[g.Name]
+			if !ok {
+				u.syncJoined(now)
+				changed = true
+				continue
+			}
+			if !now.Before(joined.AddDate(0, 0, g.MemberDays)) {
+				u.SetDirection(g.Name, "")
+				u.syncJoined(now)
+				out = append(out, Expired{u.Username, g.Name})
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil, nil
+	}
+	slices.SortFunc(out, func(a, b Expired) int { return strings.Compare(a.User+"\x00"+a.Group, b.User+"\x00"+b.Group) })
+	return out, s.save()
 }
 
 func HashPassword(pw string) (string, error) {
@@ -1642,6 +1858,7 @@ func (s *Store) CreateUser(name, password string, groups []string, admin bool) (
 		return nil, ErrExists
 	}
 	u := &User{Username: name, PasswordHash: hash, Groups: slices.Clone(groups), Admin: admin, Created: time.Now().UTC()}
+	u.syncJoined(u.Created)
 	s.db.Users[name] = u
 	s.ensureGroupsLocked(groups)
 	return cloneUser(u), s.save()
@@ -1660,6 +1877,7 @@ func (s *Store) UpdateUser(name string, fn func(u *User) error) (*User, error) {
 		return nil, err
 	}
 	c.Username = name
+	c.syncJoined(time.Now())
 	s.db.Users[name] = c
 	s.ensureGroupsLocked(append(append(slices.Clone(c.Groups), c.GroupsIn...), c.GroupsOut...))
 	return cloneUser(c), s.save()
@@ -2315,6 +2533,7 @@ func (s *Store) UpsertDirectoryUser(name, dn string, groups []string, admin *boo
 	}
 	u.DirectoryDN, u.DirectoryOff = dn, false
 	u.Groups = slices.Clone(groups)
+	u.syncJoined(time.Now())
 	if admin != nil {
 		u.Admin = *admin
 	}

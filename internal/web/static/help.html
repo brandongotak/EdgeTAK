@@ -41,6 +41,18 @@
   <p>The <strong>Devices</strong> table lists each device's battery (with how fast it drains), last report, GPS fix and connection, worst problems first. Use it to spot a phone about to go flat before it drops off.</p>
 </article>
 
+<article class="help-topic" id="help-network" data-group="Dashboard" data-tab="network" data-title="Network">
+  <h2>Network</h2>
+  <p>Every connected device, sorted by the network it connects from. Under <strong>Radio networks</strong>, name the address ranges your radio networks use (such as <code>10.20.0.0/16</code>); devices connecting from them are shown in that network, and the rest under <em>Internet &amp; cellular</em> (public and carrier addresses) or <em>Other local addresses</em>. Devices EdgeTAK itself brings in (the Meshtastic radio, the ATAK mesh bridge, extensions) are under <em>On this server</em>.</p>
+  <ul>
+    <li><strong>Gateways:</strong> a connection that carries other devices' positions (a radio gateway, or a phone relaying a mesh) is shown as a gateway with the devices it relays inside it.</li>
+    <li><strong>Heard:</strong> the dot is green if the device was heard in the last 2 minutes, amber within 15 minutes and grey after that. On a Linux server each connection also shows its round-trip time (RTT) as the system measures it.</li>
+    <li><strong>Ping</strong> sends an ICMP ping to a device's address, or to every device in a network with <strong>Ping all</strong>; use it to check radios. Devices on the internet aren't pinged: one that is connected is already talking to the server. Only the addresses on this page can be pinged.</li>
+    <li><strong>Disconnect</strong> closes a device's connection; it usually reconnects by itself.</li>
+    <li><strong>Federation</strong> adds each federation partner, with the people heard from it in the last 24 hours. <strong>Compact</strong> shows devices as dots, for big networks, and each network shows up to 24 devices until you ask for the rest.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-medevac" data-group="Dashboard" data-tab="medevac" data-title="MEDEVAC">
   <h2>MEDEVAC</h2>
   <p>9-line MEDEVAC requests sent from ATAK's MedLine tool appear here, newest first, as soon as a device sends one; the MEDEVAC tab shows how many are active, and the console shows a notice when a new one arrives.</p>
@@ -82,6 +94,14 @@
   <ul>
     <li><strong>Create group</strong> with a name and description; members are set on <a data-goto="users">Users</a> or with the group's own button here.</li>
     <li>Deleting a group removes it from its members.</li>
+  </ul>
+  <h3>Group policies</h3>
+  <p>A group's <strong>Policies</strong> button sets rules that run by themselves. They apply to local users; directory (LDAP) users get their groups from the directory, and event accounts from their event.</p>
+  <ul>
+    <li><strong>New members join</strong> in + out, in (receive) or out (send): how auto-join and <strong>Add every user now</strong> add people.</li>
+    <li><strong>Auto-join:</strong> new users (made here, signed up or approved) join the group. <strong>Add every user now</strong> adds the users already there.</li>
+    <li><strong>Members leave</strong> a number of days after joining; the member's pill shows when (⏱), and each removal is in the audit log. Members from before the rule was set start counting when it is set.</li>
+    <li><strong>Locked:</strong> nobody can change its members, rename it or delete it by hand, on this page or on Users. Auto-join and the membership length keep working.</li>
   </ul>
   <h3>Device profiles</h3>
   <p>Settings and files sent to the devices of a group's members (or every user): ATAK settings (key, type and value), <code>.pref</code> files, plugin APKs, map sources and overlays.</p>
@@ -432,6 +452,12 @@
   <p>Every change an administrator makes, with who, from where, what and whether it worked; also sign-ins, failed sign-ins, blocked addresses, device enrollments and QR codes used. Passwords and keys are never recorded.</p>
   <p>Search it, show failures only, and download it as CSV. How long it is kept is under <a data-goto="settings">Settings → Data retention</a> (forever by default).</p>
   <p><strong>Clear log…</strong> deletes every entry after you confirm; download a CSV first if you need them. The clearing itself stays as the first entry of the new log.</p>
+</article>
+
+<article class="help-topic" id="help-serverlog" data-group="Server" data-tab="serverlog" data-title="Server log">
+  <h2>Server log</h2>
+  <p>EdgeTAK's recent log lines, newest first, so you can look into a problem without signing in to the server. Show errors, warnings and errors, or everything; search the lines; and download them as a text file to send to whoever helps you. The top line counts the errors and warnings of the last 24 hours.</p>
+  <p>The page keeps the last 5,000 lines since EdgeTAK started. The full log is in the system journal (<code>journalctl -u edgetak</code>) or, in Docker, <code>docker logs</code>.</p>
 </article>
 
 <article class="help-topic" id="help-simulator" data-group="Server" data-tab="simulator" data-title="Simulator">

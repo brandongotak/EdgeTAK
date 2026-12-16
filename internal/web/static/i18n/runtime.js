@@ -127,12 +127,13 @@
       const v = el.getAttribute(a);
       if (v) {
         const out = lookup(norm(v));
-        if (out != null) el.setAttribute(a, out);
+        // Only a change: setting the same value fires the observer again.
+        if (out != null && out !== v) el.setAttribute(a, out);
       }
     }
     if (el.tagName === 'INPUT' && (el.type === 'submit' || el.type === 'button') && el.value) {
       const out = lookup(norm(el.value));
-      if (out != null) el.value = out;
+      if (out != null && out !== el.value) el.value = out;
     }
   }
   function walk(root) {

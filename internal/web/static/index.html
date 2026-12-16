@@ -38,6 +38,7 @@
     <nav id="tabs" class="subtabs" role="tablist" aria-label="Pages">
       <button data-tab="dashboard" data-section="overview" class="active">Dashboard</button>
       <button data-tab="health" data-section="overview">Health</button>
+      <button data-tab="network" data-section="overview">Network</button>
       <button data-tab="medevac" data-section="overview">MEDEVAC <span class="tab-badge" id="medevac-badge" hidden></span></button>
       <button data-tab="users" data-section="people">Users</button>
       <button data-tab="groups" data-section="people">Groups</button>
@@ -68,6 +69,7 @@
       <button data-tab="ai" data-section="server">AI</button>
       <button data-tab="extensions" data-section="server">Extensions</button>
       <button data-tab="audit" data-section="server">Audit log</button>
+      <button data-tab="serverlog" data-section="server">Server log</button>
       <button data-tab="simulator" data-section="server">Simulator</button>
       <button data-tab="help" data-section="help">Help</button>
     </nav>
@@ -431,6 +433,28 @@
       </div>
     </section>
 
+    <section id="tab-serverlog" class="tab" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Server log</h2><span class="muted" id="slog-summary"></span></div>
+        <p class="muted">EdgeTAK's most recent log lines, newest first, to look into problems without signing in to the server. Only the lines kept since EdgeTAK last started are here; the full log is in the system journal or, in Docker, the container's log.</p>
+        <div class="inline-form">
+          <select id="slog-level" aria-label="Show">
+            <option value="error">Errors</option>
+            <option value="warn" selected>Warnings and errors</option>
+            <option value="info">Everything</option>
+          </select>
+          <input type="search" id="slog-q" placeholder="Search the log" aria-label="Search the log" autocomplete="off">
+          <label class="check"><input type="checkbox" id="slog-follow" checked> Follow new lines</label>
+          <span class="spacer"></span>
+          <button type="button" class="small" id="slog-download">Download</button>
+        </div>
+        <div class="table-wrap slog-wrap"><table id="slog-table">
+          <thead><tr><th>Time</th><th>Level</th><th>Message</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+
     <section id="tab-simulator" class="tab" hidden>
       <div class="card">
         <div class="card-head"><h2>Simulator</h2><span id="sim-state"></span></div>
@@ -771,6 +795,25 @@
       <p class="muted" id="health-machine"></p>
     </section>
 
+    <section id="tab-network" class="tab" hidden>
+      <div class="net-toolbar">
+        <input type="search" id="net-search" placeholder="Find a device, user or address" aria-label="Find a device, user or address" autocomplete="off">
+        <label class="check"><input type="checkbox" id="net-fed"> Federation</label>
+        <label class="check"><input type="checkbox" id="net-compact"> Compact</label>
+        <span class="muted" id="net-summary"></span>
+      </div>
+      <div id="net-diagram"></div>
+      <div class="card">
+        <div class="card-head"><h2>Radio networks</h2><button type="button" class="small" id="net-add">Add a network</button></div>
+        <p class="muted">Name the address ranges your radio networks use, such as a mesh radio network's 10.20.0.0/16, and devices connecting from those addresses are shown in that network. Devices from other addresses are shown under Internet &amp; cellular or Other local addresses. An address in more than one network belongs to the first.</p>
+        <div class="table-wrap"><table id="net-networks">
+          <thead><tr><th>Name</th><th>Address ranges</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="inline-form"><button type="button" class="primary" id="net-save">Save networks</button> <span class="muted" id="net-save-state"></span></div>
+      </div>
+    </section>
+
     <section id="tab-users" class="tab" hidden>
       <div class="card" id="twofa-card">
         <div class="card-head"><h2>Two-factor login (your account)</h2><span id="twofa-state"></span></div>
@@ -910,6 +953,23 @@
           <tbody></tbody>
         </table></div>
       </div>
+      <dialog id="gpolicy-dialog" class="card dialog">
+        <form method="dialog" id="gpolicy-form" class="stack wide">
+          <div class="card-head"><h2>Group policies: <span id="gpolicy-name" data-no-i18n></span></h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
+          <label>New members join <select name="default_access">
+            <option value="both">in + out</option><option value="in">in (receive)</option><option value="out">out (send)</option>
+          </select></label>
+          <div class="gpolicy-members stack">
+            <label class="check"><input type="checkbox" name="auto_join"> New users join this group automatically</label>
+            <div class="inline-form"><button type="button" class="small" id="gpolicy-everyone">Add every user now</button> <span class="muted" id="gpolicy-everyone-note"></span></div>
+            <label class="inline-label">Members leave <input type="number" name="member_days" min="0" max="3650" class="days-input"> days after joining (0 = they stay)</label>
+          </div>
+          <label class="check"><input type="checkbox" name="locked"> Locked: nobody can change its members, rename it or delete it by hand</label>
+          <p class="muted">These apply to local users: directory (LDAP) users get their groups from the directory, and event accounts from their event. New members join is how auto-join and Add every user now add people. Auto-join and the membership length keep working while a group is locked. Changes apply to connected devices immediately.</p>
+          <p class="error" id="gpolicy-error" role="alert"></p>
+          <div class="inline-form"><span class="spacer"></span><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+        </form>
+      </dialog>
       <dialog id="profile-dialog" class="card dialog profile-dialog">
         <form method="dialog" id="profile-form" class="stack wide">
           <div class="card-head"><h2 id="profile-dialog-title">New profile</h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>

@@ -40,6 +40,18 @@
   <p>Le tableau <strong>Appareils</strong> liste pour chaque appareil sa batterie (et la vitesse à laquelle elle se vide), son dernier rapport, son fix GPS et sa connexion, les pires problèmes en premier. Servez-vous-en pour repérer un téléphone presque à plat avant qu'il ne décroche.</p>
 </article>
 
+<article class="help-topic" id="help-network" data-group="Tableau de bord" data-tab="network" data-title="Réseau">
+  <h2>Réseau</h2>
+  <p>Tous les appareils connectés, classés selon le réseau depuis lequel ils se connectent. Sous <strong>Réseaux radio</strong>, indiquez les plages d'adresses de vos réseaux radio (comme <code>10.20.0.0/16</code>) ; les appareils qui s'y connectent sont affichés dans ce réseau, et les autres sous <em>Internet et cellulaire</em> (adresses publiques et d'opérateur) ou <em>Autres adresses locales</em>. Les appareils qu'EdgeTAK apporte lui-même (la radio Meshtastic, le pont de maillage ATAK, les extensions) sont sous <em>Sur ce serveur</em>.</p>
+  <ul>
+    <li><strong>Passerelles :</strong> une connexion qui transporte les positions d'autres appareils (une passerelle radio, ou un téléphone qui relaie un maillage) est affichée comme passerelle, avec les appareils qu'elle relaie à l'intérieur.</li>
+    <li><strong>Entendu :</strong> le point est vert si l'appareil a été entendu dans les 2 dernières minutes, orange dans les 15 minutes, et gris ensuite. Sur un serveur Linux, chaque connexion affiche aussi son temps aller-retour (RTT) mesuré par le système.</li>
+    <li><strong>Ping</strong> envoie un ping ICMP à l'adresse d'un appareil, ou à tous les appareils d'un réseau avec <strong>Tout pinger</strong> ; utilisez-le pour vérifier les radios. Les appareils sur internet ne sont pas pingés : un appareil connecté parle déjà au serveur. Seules les adresses de cette page peuvent être pingées.</li>
+    <li><strong>Déconnecter</strong> ferme la connexion d'un appareil ; il se reconnecte généralement de lui-même.</li>
+    <li><strong>Fédération</strong> ajoute chaque partenaire de fédération, avec les personnes entendues depuis celui-ci ces dernières 24 heures. <strong>Compact</strong> affiche les appareils sous forme de points, pour les grands réseaux, et chaque réseau affiche jusqu'à 24 appareils jusqu'à ce que vous demandiez le reste.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-medevac" data-group="Tableau de bord" data-tab="medevac" data-title="MEDEVAC">
   <h2>MEDEVAC</h2>
   <p>Les demandes MEDEVAC en 9 lignes envoyées avec l'outil MedLine d'ATAK s'affichent ici, les plus récentes d'abord, dès qu'un appareil en envoie une ; l'onglet MEDEVAC indique combien sont actives, et la console prévient quand une nouvelle arrive.</p>
@@ -82,6 +94,14 @@
   <ul>
     <li><strong>Créer un groupe</strong> avec un nom et une description ; les membres se définissent sur <a data-goto="users">Utilisateurs</a> ou avec le bouton du groupe ici.</li>
     <li>Supprimer un groupe le retire de ses membres.</li>
+  </ul>
+  <h3>Règles du groupe</h3>
+  <p>Le bouton <strong>Règles</strong> d'un groupe fixe des règles qui s'appliquent d'elles-mêmes. Elles concernent les utilisateurs locaux ; les utilisateurs d'annuaire (LDAP) reçoivent leurs groupes de l'annuaire, et les comptes d'événement de leur événement.</p>
+  <ul>
+    <li><strong>Les nouveaux membres rejoignent en</strong> in + out, in (recevoir) ou out (envoyer) : c'est ainsi que l'adhésion automatique et <strong>Ajouter tous les utilisateurs maintenant</strong> ajoutent des personnes.</li>
+    <li><strong>Adhésion automatique :</strong> les nouveaux utilisateurs (créés ici, inscrits ou approuvés) rejoignent le groupe. <strong>Ajouter tous les utilisateurs maintenant</strong> ajoute ceux qui existent déjà.</li>
+    <li><strong>Les membres partent</strong> un nombre de jours après leur arrivée ; l'étiquette du membre indique quand (⏱), et chaque retrait figure dans le journal d'audit. Pour les membres antérieurs à la règle, le délai commence quand elle est fixée.</li>
+    <li><strong>Verrouillé :</strong> personne ne peut modifier ses membres, le renommer ni le supprimer à la main, ici comme dans Utilisateurs. L'adhésion automatique et la durée d'adhésion continuent de s'appliquer.</li>
   </ul>
   <h3>Profils d'appareil</h3>
   <p>Des réglages et fichiers envoyés aux appareils des membres d'un groupe (ou de tous les utilisateurs) : réglages ATAK (clé, type et valeur), fichiers <code>.pref</code>, APK de plugins, sources de cartes et calques.</p>
@@ -432,6 +452,12 @@
   <p>Chaque modification faite par un administrateur, avec qui, d'où, quoi et si elle a réussi ; ainsi que les connexions, les connexions échouées, les adresses bloquées, les enrôlements d'appareils et les codes QR utilisés. Les mots de passe et les clés ne sont jamais enregistrés.</p>
   <p>Recherchez-y, n'affichez que les échecs, et téléchargez-le en CSV. Sa durée de conservation se règle sous <a data-goto="settings">Paramètres → Conservation des données</a> (indéfiniment par défaut).</p>
   <p><strong>Vider le journal…</strong> supprime toutes les entrées après confirmation ; téléchargez d'abord un CSV si vous en avez besoin. L'effacement lui-même reste comme première entrée du nouveau journal.</p>
+</article>
+
+<article class="help-topic" id="help-serverlog" data-group="Serveur" data-tab="serverlog" data-title="Journal du serveur">
+  <h2>Journal du serveur</h2>
+  <p>Les lignes récentes du journal d'EdgeTAK, les plus récentes d'abord, pour étudier un problème sans se connecter au serveur. Affichez les erreurs, les avertissements et erreurs, ou tout ; recherchez dans les lignes ; et téléchargez-les en fichier texte pour les envoyer à la personne qui vous aide. La ligne du haut compte les erreurs et avertissements des dernières 24 heures.</p>
+  <p>La page conserve les 5 000 dernières lignes depuis le démarrage d'EdgeTAK. Le journal complet se trouve dans le journal système (<code>journalctl -u edgetak</code>) ou, sous Docker, dans <code>docker logs</code>.</p>
 </article>
 
 <article class="help-topic" id="help-simulator" data-group="Serveur" data-tab="simulator" data-title="Simulateur">

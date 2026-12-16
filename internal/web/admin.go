@@ -263,6 +263,11 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, id *identity
 		jsonError(w, http.StatusBadRequest, "password must be at least 8 characters")
 		return
 	}
+	for _, g := range cleanGroups(req.Groups) {
+		if s.refuseLocked(w, g) {
+			return
+		}
+	}
 	u, err := s.Store.CreateUser(req.Username, req.Password, cleanGroups(req.Groups), req.Admin)
 	if errors.Is(err, store.ErrExists) {
 		jsonError(w, http.StatusConflict, "user already exists")
@@ -272,6 +277,10 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, id *identity
 		return
 	}
 	s.Log.Info("user created", "admin", id.Username, "user", u.Username, "groups", u.Groups)
+	s.autoJoin(u.Username)
+	if nu, ok := s.Store.User(u.Username); ok {
+		u = nu
+	}
 	writeJSON(w, http.StatusCreated, newUserView(u, 0))
 }
 
@@ -319,7 +328,9 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, id *identity
 			return
 		}
 	}
+	lockedNow := s.lockedGroups()
 	u, err := s.Store.UpdateUser(name, func(u *store.User) error {
+		before := *u // memberships before this change (the slices are replaced, not changed)
 		if hash != "" {
 			u.PasswordHash = hash
 		}
@@ -331,6 +342,9 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, id *identity
 		}
 		if req.GroupsOut != nil {
 			u.GroupsOut = cleanGroups(*req.GroupsOut)
+		}
+		if g := lockedChange(lockedNow, &before, u); g != "" {
+			return errLocked(g)
 		}
 		if req.Admin != nil {
 			u.Admin = *req.Admin
@@ -344,8 +358,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, id *identity
 		}
 		return nil
 	})
+	var locked errLocked
 	if errors.Is(err, store.ErrNotFound) {
 		jsonError(w, http.StatusNotFound, "user not found")
+		return
+	} else if errors.As(err, &locked) {
+		jsonError(w, http.StatusConflict, err.Error())
 		return
 	} else if err != nil {
 		jsonError(w, http.StatusInternalServerError, err.Error())

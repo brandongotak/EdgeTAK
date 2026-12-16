@@ -58,7 +58,7 @@ func TestGroupLifecycle(t *testing.T) {
 		}
 		return nil
 	}
-	if m := members("Ops"); len(m) != 2 || m[0] != (Member{"a", "both"}) || m[1] != (Member{"b", "in"}) {
+	if m := members("Ops"); len(m) != 2 || m[0].Username != "a" || m[0].Direction != "both" || m[1].Username != "b" || m[1].Direction != "in" {
 		t.Errorf("members = %v", m)
 	}
 

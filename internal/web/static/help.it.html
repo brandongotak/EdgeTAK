@@ -41,6 +41,18 @@
   <p>La tabella <strong>Dispositivi</strong> elenca per ogni dispositivo la batteria (con la velocità con cui si scarica), l'ultimo rapporto, il fix GPS e la connessione, partendo dai problemi più gravi. Usala per individuare un telefono che sta per scaricarsi prima che si disconnetta.</p>
 </article>
 
+<article class="help-topic" id="help-network" data-group="Pannello" data-tab="network" data-title="Rete">
+  <h2>Rete</h2>
+  <p>Tutti i dispositivi collegati, ordinati per la rete da cui si collegano. In <strong>Reti radio</strong>, indica gli intervalli di indirizzi delle tue reti radio (come <code>10.20.0.0/16</code>); i dispositivi che si collegano da lì compaiono in quella rete, gli altri sotto <em>Internet e rete mobile</em> (indirizzi pubblici e dell'operatore) o <em>Altri indirizzi locali</em>. I dispositivi portati da EdgeTAK stesso (la radio Meshtastic, il ponte mesh ATAK, le estensioni) sono sotto <em>Su questo server</em>.</p>
+  <ul>
+    <li><strong>Gateway:</strong> una connessione che trasporta le posizioni di altri dispositivi (un gateway radio o un telefono che inoltra una mesh) compare come gateway, con dentro i dispositivi che inoltra.</li>
+    <li><strong>Sentito:</strong> il punto è verde se il dispositivo è stato sentito negli ultimi 2 minuti, ambra entro 15 minuti e grigio dopo. Su un server Linux ogni connessione mostra anche il tempo di andata e ritorno (RTT) misurato dal sistema.</li>
+    <li><strong>Ping</strong> invia un ping ICMP all'indirizzo di un dispositivo, o a tutti i dispositivi di una rete con <strong>Ping a tutti</strong>; usalo per controllare le radio. I dispositivi su internet non ricevono ping: uno collegato sta già parlando con il server. Si possono pingare solo gli indirizzi di questa pagina.</li>
+    <li><strong>Disconnetti</strong> chiude la connessione di un dispositivo; di solito si ricollega da solo.</li>
+    <li><strong>Federazione</strong> aggiunge ogni server federato, con le persone sentite da lì nelle ultime 24 ore. <strong>Compatto</strong> mostra i dispositivi come punti, per le reti grandi, e ogni rete mostra fino a 24 dispositivi finché non chiedi il resto.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-medevac" data-group="Pannello" data-tab="medevac" data-title="MEDEVAC">
   <h2>MEDEVAC</h2>
   <p>Le richieste MEDEVAC a 9 righe inviate con lo strumento MedLine di ATAK compaiono qui, le più recenti prima, appena un dispositivo ne invia una; la scheda MEDEVAC mostra quante sono attive, e la console avvisa quando ne arriva una nuova.</p>
@@ -82,6 +94,14 @@
   <ul>
     <li><strong>Crea gruppo</strong> con un nome e una descrizione; i membri si impostano in <a data-goto="users">Utenti</a> o con il pulsante del gruppo qui.</li>
     <li>Eliminare un gruppo lo rimuove dai suoi membri.</li>
+  </ul>
+  <h3>Regole del gruppo</h3>
+  <p>Il pulsante <strong>Regole</strong> di un gruppo imposta regole che agiscono da sole. Valgono per gli utenti locali; gli utenti di directory (LDAP) ricevono i gruppi dalla directory, e gli account evento dal loro evento.</p>
+  <ul>
+    <li><strong>I nuovi membri entrano come</strong> in + out, in (ricevere) o out (inviare): così l'ingresso automatico e <strong>Aggiungi ora tutti gli utenti</strong> aggiungono le persone.</li>
+    <li><strong>Ingresso automatico:</strong> i nuovi utenti (creati qui, registrati o approvati) entrano nel gruppo. <strong>Aggiungi ora tutti gli utenti</strong> aggiunge quelli già presenti.</li>
+    <li><strong>I membri escono</strong> un certo numero di giorni dopo l'ingresso; l'etichetta del membro indica quando (⏱), e ogni uscita è nel registro di controllo. Per i membri precedenti alla regola, il conteggio parte quando la imposti.</li>
+    <li><strong>Bloccato:</strong> nessuno può modificarne i membri, rinominarlo o eliminarlo a mano, né qui né in Utenti. L'ingresso automatico e la durata dell'appartenenza continuano a funzionare.</li>
   </ul>
   <h3>Profili dispositivo</h3>
   <p>Impostazioni e file inviati ai dispositivi dei membri di un gruppo (o di tutti gli utenti): impostazioni di ATAK (chiave, tipo e valore), file <code>.pref</code>, APK di plugin, sorgenti di mappe e livelli.</p>
@@ -432,6 +452,12 @@
   <p>Ogni modifica fatta da un amministratore, con chi, da dove, cosa e se è riuscita; inoltre accessi, accessi non riusciti, indirizzi bloccati, associazioni di dispositivi e codici QR usati. Password e chiavi non vengono mai registrate.</p>
   <p>Puoi cercarvi, mostrare solo gli errori e scaricarlo in CSV. Per quanto tempo viene conservato si imposta in <a data-goto="settings">Impostazioni → Conservazione dei dati</a> (per sempre per impostazione predefinita).</p>
   <p><strong>Svuota registro…</strong> elimina tutte le voci dopo la tua conferma; scarica prima un CSV se ti servono. Lo svuotamento stesso resta come prima voce del nuovo registro.</p>
+</article>
+
+<article class="help-topic" id="help-serverlog" data-group="Server" data-tab="serverlog" data-title="Log del server">
+  <h2>Log del server</h2>
+  <p>Le righe recenti del log di EdgeTAK, dalla più nuova, per indagare su un problema senza accedere al server. Mostra gli errori, gli avvisi e gli errori, o tutto; cerca tra le righe; e scaricale come file di testo da mandare a chi ti aiuta. La riga in alto conta gli errori e gli avvisi delle ultime 24 ore.</p>
+  <p>La pagina conserva le ultime 5.000 righe dall'avvio di EdgeTAK. Il log completo è nel journal di sistema (<code>journalctl -u edgetak</code>) o, con Docker, in <code>docker logs</code>.</p>
 </article>
 
 <article class="help-topic" id="help-simulator" data-group="Server" data-tab="simulator" data-title="Simulatore">

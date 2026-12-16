@@ -337,6 +337,7 @@ type tapPos struct {
 	tap    *Client
 	ev     *cot.Event
 	groups []string // where it was sent (RouteTo); nil: all the tap's out groups
+	at     time.Time
 }
 
 // groupsNow are the groups a remembered position is replayed in: where it
@@ -432,7 +433,39 @@ func (r *Router) rememberTapPos(src *Client, groups []string, ev *cot.Event) {
 			return
 		}
 	}
-	r.tapSA[ev.UID] = tapPos{src, ev, groups}
+	r.tapSA[ev.UID] = tapPos{src, ev, groups, time.Now()}
+}
+
+// TapDevice is a device a tap (a mesh gateway) brought in: its latest
+// position and when it arrived.
+type TapDevice struct {
+	Tap *Client
+	Ev  *cot.Event
+	At  time.Time
+}
+
+// TapDevices returns the devices (see IsDevice) the connected taps brought
+// in, whose latest position is not stale.
+func (r *Router) TapDevices() []TapDevice {
+	now := time.Now()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []TapDevice
+	for _, p := range r.tapSA {
+		if IsDevice(p.ev) && !p.ev.IsStale(now) {
+			out = append(out, TapDevice{p.tap, p.ev, p.at})
+		}
+	}
+	return out
+}
+
+// IsDevice reports whether ev is a TAK device's own position report (a
+// callsign, plus device info, a contact endpoint or a team), not a marker
+// someone placed.
+func IsDevice(ev *cot.Event) bool {
+	d := ev.Detail
+	return strings.HasPrefix(ev.Type, "a-") && d.Contact != nil && d.Contact.Callsign != "" &&
+		(d.Takv != nil || d.Contact.Endpoint != "" || d.Group != nil)
 }
 
 func sharesGroup(a, b []string) bool {
@@ -460,6 +493,9 @@ type Client struct {
 	In, Out, Dropped atomic.Uint64
 	// Protobuf is set once the stream has negotiated TAK protocol v1.
 	Protobuf atomic.Bool
+	// RTT, when set, reports the connection's current round-trip time as
+	// the operating system measures it.
+	RTT func() (time.Duration, bool)
 
 	queue  chan *cot.Event
 	closed chan struct{}
@@ -476,7 +512,21 @@ type Client struct {
 	lastSA    *cot.Event
 	lastSAAt  time.Time // when lastSA arrived (the device's own clock may be off)
 	lastSeen  time.Time
+	relayed   map[string]Relayed // other devices' reports it carries, by UID
 }
+
+// Relayed is a device whose position reports arrive over another device's
+// connection (a radio gateway).
+type Relayed struct {
+	UID, Callsign string
+	Ev            *cot.Event
+	Heard         time.Time
+}
+
+const (
+	maxRelayed    = 1000
+	relayedForget = 24 * time.Hour
+)
 
 // NewClient creates a client whose Close calls closeFn (typically conn.Close).
 func NewClient(remote, transport, username string, in, out []string, closeFn func()) *Client {
@@ -574,7 +624,45 @@ func (c *Client) Observe(ev *cot.Event) {
 	if ev.UID == c.uid {
 		c.callsign = ev.Callsign()
 		c.lastSA, c.lastSAAt = ev, time.Now()
+		return
 	}
+	if IsDevice(ev) {
+		c.noteRelayed(ev)
+	}
+}
+
+// noteRelayed remembers another device's report the client carried.
+// Called with c.mu held.
+func (c *Client) noteRelayed(ev *cot.Event) {
+	now := c.lastSeen
+	if c.relayed == nil {
+		c.relayed = map[string]Relayed{}
+	}
+	if _, ok := c.relayed[ev.UID]; !ok && len(c.relayed) >= maxRelayed {
+		for uid, d := range c.relayed {
+			if now.Sub(d.Heard) > relayedForget {
+				delete(c.relayed, uid)
+			}
+		}
+		if len(c.relayed) >= maxRelayed {
+			return
+		}
+	}
+	c.relayed[ev.UID] = Relayed{ev.UID, ev.Callsign(), ev, now}
+}
+
+// Relayed returns the other devices whose reports the client carried in the
+// last 24 hours (a client with any is a gateway).
+func (c *Client) Relayed() []Relayed {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]Relayed, 0, len(c.relayed))
+	for _, d := range c.relayed {
+		if time.Since(d.Heard) <= relayedForget {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // Format reports the client's negotiated wire format: "protobuf" or "xml".

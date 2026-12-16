@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/brandongotak/EdgeTAK/internal/logbuf"
 	"log/slog"
 	"math/big"
 	"net"
@@ -53,6 +54,7 @@ type App struct {
 	Cfg     config.Config
 	DataDir string
 	Log     *slog.Logger
+	Logs    *logbuf.Buffer // recent log lines for the console (nil in tests)
 	Version string
 
 	Store    *store.Store
@@ -259,7 +261,7 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 		Cfg: a.Cfg, Store: a.Store, CA: a.CA, Router: a.Router, Missions: a.Missions, Public: a.Public, History: a.History, CoTLog: a.CoTLog,
 		XMPP:   &xmpp.Manager{Dir: filepath.Join(a.DataDir, "xmpp"), Log: a.Log.With("component", "prosody")},
 		Mumble: &mumble.Manager{Dir: filepath.Join(a.DataDir, "mumble"), Log: a.Log.With("component", "mumble")},
-		LLM:    &llamacpp.Manager{Dir: filepath.Join(a.DataDir, "llm"), Log: a.Log.With("component", "llama.cpp")}, Chat: a.Chat, Audit: a.Audit, Log: a.Log,
+		LLM:    &llamacpp.Manager{Dir: filepath.Join(a.DataDir, "llm"), Log: a.Log.With("component", "llama.cpp")}, Chat: a.Chat, Audit: a.Audit, Log: a.Log, Logs: a.Logs,
 		MeshRelay: &meshrelay.Manager{BinDir: filepath.Join(a.DataDir, "meshrelay-bin"), DataDir: filepath.Join(a.DataDir, "meshrelay"),
 			RecordingDir: filepath.Join(a.DataDir, "meshrelay-recordings"), Log: a.Log.With("component", "meshrelay")},
 		PackageDir: filepath.Join(a.DataDir, "packages"), NodeID: a.nodeID, Version: a.Version, Started: time.Now(),
