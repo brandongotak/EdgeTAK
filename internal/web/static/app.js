@@ -2644,7 +2644,82 @@ function groupPolicyPills(g) {
   return p.length ? `<div class="group-policies">${p.join('')}</div>` : '';
 }
 
+// ---- who sees whom ----
+
+let visData = null;
+
+async function loadVisibility() {
+  visData = await api('GET', 'api/visibility');
+  renderVisibility();
+}
+
+// visThrough: the groups through which a sees b.
+const visThrough = (a, b) => b.out.filter((g) => a.in.includes(g));
+const visName = (m) => (m.kind === 'user' ? m.name : t(m.name));
+
+function renderVisibility() {
+  if (!visData) return;
+  const ms = visData.members.filter((m) => $('#vis-disabled').checked || !m.disabled);
+  const sel = $('#vis-who');
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">${esc(t('Everyone (table)'))}</option>`
+    + ms.map((m) => `<option value="${esc(m.key)}"${m.key === cur ? ' selected' : ''}>${esc(visName(m))}</option>`).join('');
+  const me = ms.find((m) => m.key === sel.value);
+
+  if (me) {
+    const others = ms.filter((m) => m !== me);
+    const sees = others.filter((o) => visThrough(me, o).length);
+    const seenBy = others.filter((o) => visThrough(o, me).length);
+    const neither = others.filter((o) => !visThrough(me, o).length && !visThrough(o, me).length);
+    const item = (o, via, back) => `<li><strong data-no-i18n>${esc(visName(o))}</strong> <span class="muted">${esc(t(`through ${via.join(', ')}`))}</span>${back ? '' : ` <span class="pill warn" title="${esc(t('They don\'t see each other both ways'))}">${esc(t('one way'))}</span>`}</li>`;
+    const list = (l) => (l.length ? `<ul class="vis-list">${l.join('')}</ul>` : `<p class="muted">${esc(t('Nobody'))}</p>`);
+    const off = (me.off || []).map((x) => {
+      const [g, dir] = x.split(':');
+      return dir === 'IN' ? t(`${g} (receiving)`) : t(`${g} (sending)`);
+    });
+    const name = visName(me);
+    $('#vis-focus').innerHTML = `
+      <p class="muted">${esc(t(`Receives: ${me.in.join(', ') || '–'}`))} · ${esc(t(`Sends to: ${me.out.join(', ') || '–'}`))}${off.length ? ` · ${esc(t(`Switched off on their device: ${off.join(', ')}`))}` : ''}</p>
+      <div class="vis-cols">
+        <div><h3>${esc(t(`${name} sees`))} (${sees.length})</h3>${list(sees.map((o) => item(o, visThrough(me, o), visThrough(o, me).length)))}</div>
+        <div><h3>${esc(t(`Sees ${name}`))} (${seenBy.length})</h3>${list(seenBy.map((o) => item(o, visThrough(o, me), visThrough(me, o).length)))}</div>
+      </div>
+      ${neither.length ? `<details><summary class="muted">${esc(t(`Don't see each other at all (${neither.length})`))}</summary><p data-no-i18n>${neither.map((o) => esc(visName(o))).join(', ')}</p></details>` : ''}`;
+  } else {
+    $('#vis-focus').innerHTML = '';
+  }
+
+  if (ms.length > 60) {
+    $('#vis-matrix').innerHTML = `<p class="muted">${esc(t(`The table shows up to 60; there are ${ms.length}. Choose someone above.`))}</p>`;
+    return;
+  }
+  const focus = me ? me.key : '';
+  const cls = (m) => (m.key === focus ? ' vis-focus' : '');
+  $('#vis-matrix').innerHTML = `
+    <p class="muted">${esc(t('Each row sees the columns with a dot. Hover a dot for the groups; choose a name to see one person.'))}</p>
+    <div class="table-wrap"><table class="vis-matrix">
+      <thead><tr><th></th>${ms.map((m) => `<th class="vis-col${cls(m)}"><span data-no-i18n>${esc(visName(m))}</span></th>`).join('')}</tr></thead>
+      <tbody>${ms.map((a) => `<tr><th class="vis-row${cls(a)}" data-vis="${esc(a.key)}" data-no-i18n>${esc(visName(a))}</th>${ms.map((b) => {
+    if (a === b) return '<td class="vis-self"></td>';
+    const via = visThrough(a, b);
+    const hl = a.key === focus || b.key === focus ? ' vis-hl' : '';
+    return via.length ? `<td class="vis-yes${hl}" title="${esc(t(`${visName(a)} sees ${visName(b)} through ${via.join(', ')}`))}">●</td>` : `<td class="${hl.trim()}"></td>`;
+  }).join('')}</tr>`).join('')}</tbody>
+    </table></div>`;
+}
+
+$('#vis-who').addEventListener('change', renderVisibility);
+$('#vis-disabled').addEventListener('change', renderVisibility);
+$('#vis-matrix').addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-vis]');
+  if (!th) return;
+  $('#vis-who').value = th.dataset.vis;
+  renderVisibility();
+  $('#vis-card').scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+
 async function loadGroups() {
+  loadVisibility().catch(() => {});
   const [groups, users] = await Promise.all([api('GET', 'api/groups'), api('GET', 'api/users')]);
   groupsData = groups;
   const userOptions = users.map((u) => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join('');

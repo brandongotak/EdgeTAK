@@ -629,3 +629,20 @@ tr.slog-error td { background: color-mix(in srgb, var(--danger) 7%, transparent)
 /* A read-only administrator: no buttons that only delete or remove. */
 body.read-only button.danger { display: none; }
 #read-only-pill { align-self: center; }
+
+/* Who sees whom (Groups) */
+.vis-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 700px) { .vis-cols { grid-template-columns: 1fr; } }
+.vis-list { margin: 4px 0 8px; padding-left: 18px; }
+.vis-list li { margin: 2px 0; }
+.vis-matrix { border-collapse: collapse; width: auto; }
+.vis-matrix th, .vis-matrix td { border: 1px solid var(--line); padding: 2px 6px; text-align: center; font-size: 13px; }
+.vis-matrix thead th { vertical-align: bottom; text-transform: none; letter-spacing: 0; }
+.vis-matrix .vis-col span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; display: inline-block; max-height: 160px; overflow: hidden; text-overflow: ellipsis; }
+.vis-matrix .vis-row { text-align: left; white-space: nowrap; cursor: pointer; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.vis-matrix .vis-row:hover { color: var(--accent); }
+.vis-matrix td.vis-yes { color: var(--accent); }
+.vis-matrix td.vis-self { background: var(--panel-2); }
+.vis-matrix .vis-hl { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.vis-matrix .vis-focus { color: var(--accent); }
+#vis-card .inline-form > label:first-child { flex: 0 1 320px; }

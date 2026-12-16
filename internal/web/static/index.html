@@ -958,6 +958,16 @@
           <tbody></tbody>
         </table></div>
       </div>
+      <div class="card" id="vis-card">
+        <h2>Who sees whom</h2>
+        <p class="muted">One person sees another when the other sends to a group the first receives: the other is in + out or out in it, and the first is in + out or in. The same rule covers positions, chat (direct messages too), markers and drawings, and administrators' devices follow it too.</p>
+        <div class="inline-form">
+          <label>Show for <select id="vis-who" data-no-i18n></select></label>
+          <label class="check"><input type="checkbox" id="vis-disabled"> Include disabled users</label>
+        </div>
+        <div id="vis-focus"></div>
+        <div id="vis-matrix"></div>
+      </div>
       <div class="card" id="profiles-card">
         <div class="card-head"><h2>Device profiles</h2><button type="button" class="primary small" id="profile-add">+ New profile</button></div>
         <p class="muted">Settings and files sent to the TAK devices of a group's members: ATAK settings, <code>.pref</code> files, plugin APKs, map sources, overlays. Devices get them when they enroll, and changed ones each time they connect. <strong>Send now</strong> reaches devices that are connected already.</p>

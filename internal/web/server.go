@@ -250,6 +250,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.extensionRoutes(mux)
 	s.meshRoutes(mux)
 	s.udpInputRoutes(mux)
+	s.visibilityRoutes(mux)
 	s.meshtasticRoutes(mux)
 	s.backupRoutes(mux)
 	s.offlineMapRoutes(mux)

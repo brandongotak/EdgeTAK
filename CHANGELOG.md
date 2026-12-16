@@ -10,6 +10,23 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.24.0-rc.1 (2026-12-16)
+
+A pre-release.
+
+**Who sees whom** (Groups → Who sees whom). Shows who receives whose
+positions, chat (direct messages too), markers and drawings: one person
+sees another when the other sends to a group the first receives, and
+administrators' devices follow the same rule. A table has a row and column
+for each user, the anonymous devices and the bridges that are on (ATAK
+mesh, Meshtastic radio, UDP CoT input, running extensions); a dot means
+the row sees the column, and hovering it names the groups. **Show for** a
+person (or clicking a row) lists what they receive and send to, who they
+see and who sees them, through which groups, marks links that are **one
+way**, and names the memberships they switched off on their device.
+Disabled users are left out unless you include them. The table shows up
+to 60 members; past that, choose a person.
+
 ## v1.23.0 (2026-12-16)
 
 Everything from the v1.23.0 pre-releases, and two new features.
