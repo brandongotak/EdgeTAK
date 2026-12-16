@@ -504,16 +504,19 @@ type MeshRelaySettings struct {
 // MumbleSettings run the Mumble voice server for EdgeTAK's users. Zero
 // values mean the defaults (see the web package).
 type MumbleSettings struct {
-	Enabled         bool           `json:"enabled"`
-	Port            int            `json:"port,omitempty"`
-	Name            string         `json:"name,omitempty"`    // the top channel
-	Welcome         string         `json:"welcome,omitempty"` // shown on connecting
-	MaxUsers        int            `json:"max_users,omitempty"`
-	BandwidthKbps   int            `json:"bandwidth_kbps,omitempty"` // per user
-	NoGroupChannels bool           `json:"no_group_channels,omitempty"`
-	Secret          string         `json:"secret,omitempty"`     // between EdgeTAK and the link
-	IceSecret       string         `json:"ice_secret,omitempty"` // between the link and Mumble
-	UserIDs         map[string]int `json:"user_ids,omitempty"`   // EdgeTAK user -> Mumble user ID
+	Enabled         bool   `json:"enabled"`
+	Port            int    `json:"port,omitempty"`
+	Name            string `json:"name,omitempty"`    // the top channel
+	Welcome         string `json:"welcome,omitempty"` // shown on connecting
+	MaxUsers        int    `json:"max_users,omitempty"`
+	BandwidthKbps   int    `json:"bandwidth_kbps,omitempty"` // per user
+	NoGroupChannels bool   `json:"no_group_channels,omitempty"`
+	// Guests lets anyone in with any name that isn't an EdgeTAK user's,
+	// without a password, into the top channel.
+	Guests    bool           `json:"guests,omitempty"`
+	Secret    string         `json:"secret,omitempty"`     // between EdgeTAK and the link
+	IceSecret string         `json:"ice_secret,omitempty"` // between the link and Mumble
+	UserIDs   map[string]int `json:"user_ids,omitempty"`   // EdgeTAK user -> Mumble user ID
 }
 
 // XMPPRoom is a chat room made in the console; Groups limits it to those

@@ -136,9 +136,18 @@ func (s *Server) mumbleApply(restart bool) error {
 	welcome := x.Welcome
 	if welcome == "" {
 		welcome = "Welcome to " + x.Name + ". Your group's channel is the one you can enter."
+		if x.Guests {
+			welcome = "Welcome to " + x.Name + ". Guests talk in this top channel; EdgeTAK users can also enter their group's channel."
+		}
+	}
+	// Guests need no server password; otherwise one nobody knows keeps
+	// out everyone EdgeTAK didn't sign in.
+	password := mumbleServerPassword(x.IceSecret)
+	if x.Guests {
+		password = ""
 	}
 	c := mumble.Config{Port: x.Port, Name: x.Name, Welcome: welcome, MaxUsers: x.MaxUsers, Bandwidth: x.BandwidthKbps * 1000,
-		IcePort: icePort, IceSecret: x.IceSecret, Password: mumbleServerPassword(x.IceSecret), AuthURL: "http://" + authAddr + "/auth", Secret: x.Secret,
+		IcePort: icePort, IceSecret: x.IceSecret, Password: password, AuthURL: "http://" + authAddr + "/auth", Secret: x.Secret,
 		CertFile: certFile, KeyFile: keyFile}
 	if err := s.Mumble.Configure(c); err != nil {
 		return err
@@ -272,25 +281,48 @@ func (s *Server) mumbleAuth(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	// Mumble apps keep the name as typed: find the EdgeTAK user it means.
+	name := req.Username
+	_, known := s.Store.User(name)
+	if !known {
+		for _, o := range s.Store.Users() {
+			if strings.EqualFold(o.Username, name) {
+				name, known = o.Username, true
+				break
+			}
+		}
+	}
+	// With guests on, any other name comes in as a guest (404: Mumble
+	// takes it itself). EdgeTAK users' names still need their password,
+	// so nobody can talk as them.
+	guest := func() bool {
+		if known || !s.Store.Mumble().Guests {
+			return false
+		}
+		s.Log.Info("Mumble guest signed in", "name", req.Username)
+		http.Error(w, "guest", http.StatusNotFound)
+		return true
+	}
 	var u *store.User
 	if req.Cert != "" && req.Password == "" {
-		name, why := s.deviceCertUser(req.Cert)
-		if name == "" {
+		certUser, why := s.deviceCertUser(req.Cert)
+		if certUser == "" {
+			if guest() {
+				return
+			}
 			s.Log.Info("Mumble certificate sign-in refused", "user", req.Username, "why", why)
 			http.Error(w, "not authorized", http.StatusUnauthorized)
 			return
 		}
-		u, _ = s.Store.User(name)
+		u, _ = s.Store.User(certUser)
 	} else {
-		// Mumble apps keep the name as typed: find the EdgeTAK user it means.
-		name := req.Username
-		if _, ok := s.Store.User(name); !ok {
-			for _, o := range s.Store.Users() {
-				if strings.EqualFold(o.Username, name) {
-					name = o.Username
-					break
-				}
-			}
+		if guest() {
+			return
+		}
+		if req.Password == "" {
+			s.Log.Info("Mumble sign-in refused: no password", "user", req.Username)
+			http.Error(w, "not authorized", http.StatusUnauthorized)
+			return
 		}
 		// Mumble bans addresses that fail too often itself; it doesn't
 		// pass the address on.
@@ -372,7 +404,7 @@ func (s *Server) mumbleView() map[string]any {
 	host := firstNonEmpty(s.Cfg.PublicHost, "this server's address")
 	v := map[string]any{
 		"settings": map[string]any{"enabled": x.Enabled, "port": x.Port, "name": x.Name, "welcome": s.Store.Mumble().Welcome,
-			"max_users": x.MaxUsers, "bandwidth_kbps": x.BandwidthKbps, "group_channels": !x.NoGroupChannels},
+			"max_users": x.MaxUsers, "bandwidth_kbps": x.BandwidthKbps, "group_channels": !x.NoGroupChannels, "guests": x.Guests},
 		"status": st, "host": host, "public_host": s.Cfg.PublicHost,
 		"can_install": can, "install_note": why,
 	}
@@ -412,6 +444,7 @@ func (s *Server) mumbleRoutes(mux *http.ServeMux) {
 			MaxUsers      int    `json:"max_users"`
 			BandwidthKbps int    `json:"bandwidth_kbps"`
 			GroupChannels bool   `json:"group_channels"`
+			Guests        bool   `json:"guests"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 			jsonError(w, http.StatusBadRequest, "invalid request")
@@ -441,7 +474,7 @@ func (s *Server) mumbleRoutes(mux *http.ServeMux) {
 		}
 		old := s.mumbleEffective()
 		_, err := s.Store.UpdateMumble(func(x *store.MumbleSettings) error {
-			x.Enabled, x.Welcome, x.NoGroupChannels = req.Enabled, req.Welcome, !req.GroupChannels
+			x.Enabled, x.Welcome, x.NoGroupChannels, x.Guests = req.Enabled, req.Welcome, !req.GroupChannels, req.Guests
 			x.Port, x.MaxUsers = zeroIf(req.Port, mumbleDefaultPort), zeroIf(req.MaxUsers, mumbleDefaultMaxUsers)
 			x.BandwidthKbps = zeroIf(req.BandwidthKbps, mumbleDefaultBandwidth)
 			x.Name = req.Name
@@ -473,7 +506,7 @@ func (s *Server) mumbleRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
-		s.Log.Info("Mumble settings changed", "admin", id.Username, "enabled", req.Enabled, "port", req.Port)
+		s.Log.Info("Mumble settings changed", "admin", id.Username, "enabled", req.Enabled, "port", req.Port, "guests", req.Guests)
 		writeJSON(w, http.StatusOK, s.mumbleView())
 	}))
 	mux.HandleFunc("POST /admin/api/mumble/install", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {

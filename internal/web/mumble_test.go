@@ -135,6 +135,33 @@ func TestMumbleAuth(t *testing.T) {
 	if code, _ := ask("wrong-secret", `{"username":"alice","password":"right-password-1"}`); code != http.StatusForbidden {
 		t.Errorf("wrong secret: %d", code)
 	}
+	if code, _ := ask("link-secret", `{"username":"alice","password":""}`); code != http.StatusUnauthorized {
+		t.Errorf("no password: %d", code)
+	}
+
+	// Guests: any other name, with or without a password or certificate;
+	// EdgeTAK users' names (in any case) still need their password.
+	s.Store.UpdateMumble(func(x *store.MumbleSettings) error { x.Guests = true; return nil })
+	for _, body := range []string{`{"username":"visitor","password":""}`, `{"username":"visitor","password":"x"}`,
+		`{"username":"visitor","password":"","cert":"not a certificate"}`} {
+		if code, _ := ask("link-secret", body); code != http.StatusNotFound {
+			t.Errorf("guest %s: %d", body, code)
+		}
+	}
+	for _, body := range []string{`{"username":"alice","password":""}`, `{"username":"ALICE","password":"wrong"}`,
+		`{"username":"bob","password":"","cert":"not a certificate"}`} {
+		if code, _ := ask("link-secret", body); code != http.StatusUnauthorized {
+			t.Errorf("user's name as a guest %s: %d", body, code)
+		}
+	}
+	if code, out := ask("link-secret", `{"username":"alice","password":"right-password-1"}`); code != http.StatusOK || out["name"] != "alice" {
+		t.Errorf("alice with guests on: %d %v", code, out)
+	}
+	if code, _ := ask("wrong-secret", `{"username":"visitor","password":""}`); code != http.StatusForbidden {
+		t.Errorf("guest, wrong secret: %d", code)
+	}
+	s.Store.UpdateMumble(func(x *store.MumbleSettings) error { x.Guests = false; return nil })
+
 	s.Store.UpdateUser("alice", func(u *store.User) error { u.Disabled = true; return nil })
 	if code, _ := ask("link-secret", `{"username":"alice","password":"right-password-1"}`); code != http.StatusUnauthorized {
 		t.Errorf("disabled user: %d", code)

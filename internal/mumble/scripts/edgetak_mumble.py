@@ -85,6 +85,9 @@ def user_groups(name):
     return gs
 
 
+GUEST = {}
+
+
 def ask_edgetak(name, password, cert):
     body = {"username": name, "password": password}
     if cert:
@@ -101,6 +104,8 @@ def ask_edgetak(name, password, cert):
     except urllib.error.HTTPError as e:
         if e.code == 401:
             return None
+        if e.code == 404:  # a guest: Mumble lets them in itself
+            return GUEST
         raise
 
 
@@ -115,8 +120,6 @@ class Authenticator(M.ServerAuthenticator):
         if name == "SuperUser":
             return (-2, None, None)  # Mumble's own (it has no password: nobody)
         cert = pem(certificates[0]) if certificates and not pw else ""
-        if not pw and not cert:
-            return (-1, None, None)
         try:
             r = ask_edgetak(name, pw, cert)
         except Exception as e:  # EdgeTAK unreachable: try again later
@@ -125,6 +128,9 @@ class Authenticator(M.ServerAuthenticator):
         if r is None:
             log("sign-in refused:", name)
             return (-1, None, None)
+        if r is GUEST:
+            log("guest:", name)
+            return (-2, None, None)
         read_state()
         gs = user_groups(r["name"])
         if gs is None:
@@ -313,6 +319,7 @@ class Link:
                 "deaf": bool(u.deaf or u.selfDeaf),
                 "client": u.release,
                 "os": u.os,
+                "guest": u.userid < 0,
             })
         for c in chans.values():
             out["channels"].append({"id": c.id, "name": c.name, "parent": c.parent, "users": count.get(c.id, 0)})

@@ -3279,7 +3279,8 @@ function renderXMPP(v) {
 
   $('#xmpp-details').innerHTML = `<dt>${esc(t('Server domain'))}</dt><dd>${esc(v.domain)}</dd>
     ${v.public_host && v.public_host !== v.domain ? `<dt>${esc(t('Custom host'))}</dt><dd>${esc(v.public_host)}</dd>` : ''}<dt>${esc(t('Port'))}</dt><dd>${set.port}</dd>
-    <dt>${esc(t('Username'))}</dt><dd>${esc(t('the EdgeTAK username, in lower case'))}</dd><dt>${esc(t('Password'))}</dt><dd>${esc(t('the EdgeTAK password'))}</dd>`;
+    <dt>${esc(t('Username'))}</dt><dd>${esc(t('the EdgeTAK username, in lower case'))}</dd><dt>${esc(t('Password'))}</dt><dd>${esc(t('the EdgeTAK password'))}</dd>
+    ${set.guests ? `<dt>${esc(t('Guests'))}</dt><dd>${esc(t('any other name, with no password'))}</dd>` : ''}`;
   $('#xmpp-jid-example').textContent = `username@${v.domain}`;
 
   if (!$('#xmpp-room-groups').children.length) renderChips('#xmpp-room-groups', []);
@@ -3337,6 +3338,7 @@ function renderMumble(v) {
     f.enabled.checked = set.enabled;
     for (const k of ['name', 'port', 'max_users', 'bandwidth_kbps', 'welcome']) f[k].value = set[k];
     f.group_channels.checked = set.group_channels;
+    f.guests.checked = set.guests;
   }
   const warn = [];
   if (!v.public_host) warn.push(t('Set EdgeTAK\'s public address (Settings) so people know where to connect.'));
@@ -3355,7 +3357,7 @@ function renderMumble(v) {
     <td data-no-i18n>${c.parent < 0 ? `<strong>${esc(set.name)}</strong>` : esc(c.name)}</td><td>${c.users || ''}</td></tr>`).join('')
     || emptyRow(2, t('No channels yet'));
   $('#mumble-online tbody').innerHTML = st.users.map((u) => `<tr>
-    <td data-no-i18n><strong>${esc(u.name)}</strong>${u.muted ? ` <span class="pill">${esc(t('muted'))}</span>` : ''}${u.deaf ? ` <span class="pill">${esc(t('deafened'))}</span>` : ''}</td>
+    <td data-no-i18n><strong>${esc(u.name)}</strong>${u.guest ? ` <span class="pill">${esc(t('guest'))}</span>` : ''}${u.muted ? ` <span class="pill">${esc(t('muted'))}</span>` : ''}${u.deaf ? ` <span class="pill">${esc(t('deafened'))}</span>` : ''}</td>
     <td data-no-i18n>${esc(top && u.channel === top.name ? set.name : u.channel)}</td>
     <td data-no-i18n>${esc([u.client, u.os].filter(Boolean).join(' · '))}</td><td class="mono">${esc(u.address)}</td>
     <td>${esc(duration(u.online))}</td></tr>`).join('') || emptyRow(5, t('Nobody is connected'));
@@ -3376,7 +3378,7 @@ $('#mumble-form').addEventListener('submit', guard(async (e) => {
   const f = e.target;
   const n = (k) => Number(f[k].value) || 0;
   renderMumble(await api('PUT', 'api/mumble/settings', { enabled: f.enabled.checked, name: f.name.value.trim(), port: n('port'),
-    max_users: n('max_users'), bandwidth_kbps: n('bandwidth_kbps'), welcome: f.welcome.value.trim(), group_channels: f.group_channels.checked }));
+    max_users: n('max_users'), bandwidth_kbps: n('bandwidth_kbps'), welcome: f.welcome.value.trim(), group_channels: f.group_channels.checked, guests: f.guests.checked }));
   toast(f.enabled.checked ? 'Mumble voice settings saved' : 'Mumble voice is off');
 }));
 

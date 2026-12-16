@@ -10,6 +10,19 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0-rc.3 (2026-12-16)
+
+A pre-release. Also in this pre-release: everything in rc.2 and rc.1 below.
+
+**Mumble guests.** Messages → Mumble voice has a new option, **Let anyone
+in as a guest, with any name and no password**, for visitors or a quick
+test. Guests can't use an EdgeTAK user's name (in any letter case): that
+still needs the user's password or device certificate. Guests stay in the
+top channel and can't enter the group channels, and the connected list
+marks them as guests. With the option on, anyone who can reach the voice
+port can join and listen in the top channel. Turning it on or off restarts
+the Mumble server, so connected apps reconnect.
+
 ## v1.23.0-rc.2 (2026-12-15)
 
 A pre-release. Also in this pre-release: everything in rc.1 below.

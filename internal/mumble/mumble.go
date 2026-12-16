@@ -49,7 +49,7 @@ type Config struct {
 	// Password is the server password, which only guests need: the users
 	// EdgeTAK signs in are registered users to Mumble, which don't. Nobody
 	// knows it, so without EdgeTAK's sign-in (before the link is up, or if
-	// it fails) nobody gets in.
+	// it fails) nobody gets in. Empty when guests are let in.
 	Password string
 	AuthURL  string
 	Secret   string
@@ -85,6 +85,7 @@ type Connected struct {
 	Address string `json:"address"`
 	Muted   bool   `json:"muted"`
 	Deaf    bool   `json:"deaf"`
+	Guest   bool   `json:"guest,omitempty"`
 	Client  string `json:"client"`
 	OS      string `json:"os"`
 }
