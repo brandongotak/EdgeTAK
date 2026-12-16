@@ -976,6 +976,30 @@
           <tbody></tbody>
         </table></div>
       </div>
+      <dialog id="vis-edit-dialog" class="card dialog">
+        <form method="dialog" id="vis-edit-form" class="stack">
+          <div class="card-head"><h2 id="vis-edit-title" data-no-i18n></h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
+          <p class="muted">Groups are shared, so a change can affect others in them too: what else changes is listed below before you apply it.</p>
+          <div id="vis-edit-body" class="stack"></div>
+          <div id="vis-edit-effects"></div>
+          <div class="inline-form">
+            <button class="primary" value="apply" id="vis-edit-apply">Apply</button>
+            <button value="cancel" formnovalidate>Cancel</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="until-dialog" class="card dialog">
+        <form method="dialog" id="until-form" class="stack">
+          <div class="card-head"><h2 id="until-title"></h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
+          <p class="muted">The member leaves the group at the end of this day, and it is recorded in the audit log. The group's own membership length, if it has one, still applies when it comes first.</p>
+          <label>Leaves the group at the end of <input type="date" name="until" required></label>
+          <div class="inline-form">
+            <button class="primary" value="save">Save</button>
+            <button value="clear" formnovalidate id="until-clear">No end date</button>
+            <button value="cancel" formnovalidate>Cancel</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="gpolicy-dialog" class="card dialog">
         <form method="dialog" id="gpolicy-form" class="stack wide">
           <div class="card-head"><h2>Group policies: <span id="gpolicy-name" data-no-i18n></span></h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>

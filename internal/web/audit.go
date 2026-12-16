@@ -106,6 +106,8 @@ var auditActions = map[string]string{
 	"POST /admin/api/apps":                               "Uploaded plugins",
 	"PUT /admin/api/mesh":                                "Changed the mesh bridge",
 	"PUT /admin/api/udp-input":                           "Changed the UDP CoT input",
+	"POST /admin/api/visibility/change":                  "Changed who sees whom",
+	"PUT /admin/api/groups/{name}/members/{user}/until":  "Set when a member leaves a group",
 	"PUT /admin/api/meshtastic":                          "Changed the Meshtastic gateway",
 	"PUT /admin/api/logo":                                "Changed the server logo",
 	"POST /admin/api/backup/restore":                     "Restored a backup (uploaded)",
@@ -222,6 +224,7 @@ var auditQuiet = map[string]bool{
 	"POST /admin/api/video/mediamtx/check": true,
 	"POST /admin/api/ldap/test":            true,
 	"POST /admin/api/network/ping":         true,
+	"POST /admin/api/visibility/preview":   true,
 	"POST /admin/api/webhooks/{id}/test":   true,
 	"DELETE /admin/api/audit":              true, // records its own entry, with the count
 }

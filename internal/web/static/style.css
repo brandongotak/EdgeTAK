@@ -646,3 +646,18 @@ body.read-only button.danger { display: none; }
 .vis-matrix .vis-hl { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .vis-matrix .vis-focus { color: var(--accent); }
 #vis-card .inline-form > label:first-child { flex: 0 1 320px; }
+.member button.until { opacity: 0.45; }
+.member button.until:hover { color: var(--accent); opacity: 1; }
+.member button.until.set { opacity: 1; color: var(--accent); }
+body.read-only .member button { display: none; }
+.vis-edit { display: inline-flex; gap: 4px; margin-left: 6px; }
+.vis-edit button { padding: 1px 6px; font-size: 12px; }
+body.read-only .vis-edit { display: none; }
+.vis-matrix td.vis-yes, .vis-matrix td.vis-no { cursor: pointer; }
+.vis-matrix td.vis-no:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.vis-matrix td.vis-yes:hover { background: color-mix(in srgb, var(--danger, #d64545) 15%, transparent); }
+body.read-only .vis-matrix td { cursor: default; }
+.vis-group { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 0; }
+.vis-group legend { font-weight: 600; padding: 0 4px; }
+.vis-notes { margin: 0; padding-left: 18px; color: var(--muted); }
+#vis-edit-dialog { max-width: 560px; }

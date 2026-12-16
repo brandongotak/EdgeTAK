@@ -2671,7 +2671,9 @@ function renderVisibility() {
     const sees = others.filter((o) => visThrough(me, o).length);
     const seenBy = others.filter((o) => visThrough(o, me).length);
     const neither = others.filter((o) => !visThrough(me, o).length && !visThrough(o, me).length);
-    const item = (o, via, back) => `<li><strong data-no-i18n>${esc(visName(o))}</strong> <span class="muted">${esc(t(`through ${via.join(', ')}`))}</span>${back ? '' : ` <span class="pill warn" title="${esc(t('They don\'t see each other both ways'))}">${esc(t('one way'))}</span>`}</li>`;
+    // viewer sees target; back: target sees viewer too.
+    const item = (o, via, back, viewer, target) => `<li><strong data-no-i18n>${esc(visName(o))}</strong> <span class="muted">${esc(t(`through ${via.join(', ')}`))}</span>${back ? '' : ` <span class="pill warn" title="${esc(t('They don\'t see each other both ways'))}">${esc(t('one way'))}</span>`}
+      <span class="vis-edit">${back ? '' : `<button type="button" class="small" data-vis-add="${esc(target.key)}|${esc(viewer.key)}">${esc(t('Make two-way'))}</button>`}<button type="button" class="small" data-vis-del="${esc(viewer.key)}|${esc(target.key)}">${esc(t('Stop'))}</button></span></li>`;
     const list = (l) => (l.length ? `<ul class="vis-list">${l.join('')}</ul>` : `<p class="muted">${esc(t('Nobody'))}</p>`);
     const off = (me.off || []).map((x) => {
       const [g, dir] = x.split(':');
@@ -2681,10 +2683,11 @@ function renderVisibility() {
     $('#vis-focus').innerHTML = `
       <p class="muted">${esc(t(`Receives: ${me.in.join(', ') || '–'}`))} · ${esc(t(`Sends to: ${me.out.join(', ') || '–'}`))}${off.length ? ` · ${esc(t(`Switched off on their device: ${off.join(', ')}`))}` : ''}</p>
       <div class="vis-cols">
-        <div><h3>${esc(t(`${name} sees`))} (${sees.length})</h3>${list(sees.map((o) => item(o, visThrough(me, o), visThrough(o, me).length)))}</div>
-        <div><h3>${esc(t(`Sees ${name}`))} (${seenBy.length})</h3>${list(seenBy.map((o) => item(o, visThrough(o, me), visThrough(me, o).length)))}</div>
+        <div><h3>${esc(t(`${name} sees`))} (${sees.length})</h3>${list(sees.map((o) => item(o, visThrough(me, o), visThrough(o, me).length, me, o)))}</div>
+        <div><h3>${esc(t(`Sees ${name}`))} (${seenBy.length})</h3>${list(seenBy.map((o) => item(o, visThrough(o, me), visThrough(me, o).length, o, me)))}</div>
       </div>
-      ${neither.length ? `<details><summary class="muted">${esc(t(`Don't see each other at all (${neither.length})`))}</summary><p data-no-i18n>${neither.map((o) => esc(visName(o))).join(', ')}</p></details>` : ''}`;
+      ${neither.length ? `<details><summary class="muted">${esc(t(`Don't see each other at all (${neither.length})`))}</summary><ul class="vis-list">${neither.map((o) => `<li><strong data-no-i18n>${esc(visName(o))}</strong>
+        <span class="vis-edit"><button type="button" class="small" data-vis-add="${esc(me.key)}|${esc(o.key)}">${esc(t(`Let ${name} see them`))}</button><button type="button" class="small" data-vis-add="${esc(o.key)}|${esc(me.key)}">${esc(t(`Let them see ${name}`))}</button></span></li>`).join('')}</ul></details>` : ''}`;
   } else {
     $('#vis-focus').innerHTML = '';
   }
@@ -2696,20 +2699,29 @@ function renderVisibility() {
   const focus = me ? me.key : '';
   const cls = (m) => (m.key === focus ? ' vis-focus' : '');
   $('#vis-matrix').innerHTML = `
-    <p class="muted">${esc(t('Each row sees the columns with a dot. Hover a dot for the groups; choose a name to see one person.'))}</p>
+    <p class="muted">${esc(t('Each row sees the columns with a dot. Hover a dot for the groups, click a square to change it, or choose a name to see one person.'))}</p>
     <div class="table-wrap"><table class="vis-matrix">
       <thead><tr><th></th>${ms.map((m) => `<th class="vis-col${cls(m)}"><span data-no-i18n>${esc(visName(m))}</span></th>`).join('')}</tr></thead>
       <tbody>${ms.map((a) => `<tr><th class="vis-row${cls(a)}" data-vis="${esc(a.key)}" data-no-i18n>${esc(visName(a))}</th>${ms.map((b) => {
     if (a === b) return '<td class="vis-self"></td>';
     const via = visThrough(a, b);
     const hl = a.key === focus || b.key === focus ? ' vis-hl' : '';
-    return via.length ? `<td class="vis-yes${hl}" title="${esc(t(`${visName(a)} sees ${visName(b)} through ${via.join(', ')}`))}">●</td>` : `<td class="${hl.trim()}"></td>`;
+    const pair = `${esc(a.key)}|${esc(b.key)}`;
+    return via.length ? `<td class="vis-yes${hl}" data-vis-del="${pair}" title="${esc(t(`${visName(a)} sees ${visName(b)} through ${via.join(', ')}`))}">●</td>` : `<td class="vis-no${hl}" data-vis-add="${pair}"></td>`;
   }).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
 }
 
 $('#vis-who').addEventListener('change', renderVisibility);
 $('#vis-disabled').addEventListener('change', renderVisibility);
+$('#vis-card').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-vis-add],[data-vis-del]');
+  if (!el || readOnly) return;
+  const add = !!el.dataset.visAdd;
+  const [viewer, target] = (el.dataset.visAdd || el.dataset.visDel).split('|');
+  openVisEdit(viewer, target, add);
+});
+
 $('#vis-matrix').addEventListener('click', (e) => {
   const th = e.target.closest('th[data-vis]');
   if (!th) return;
@@ -2717,6 +2729,133 @@ $('#vis-matrix').addEventListener('click', (e) => {
   renderVisibility();
   $('#vis-card').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
+
+// ---- changing who sees whom ----
+
+let visEdit = null; // { viewer, target, add, options }
+
+// visWhyFixed says why m's groups can't be changed here ('' if they can).
+function visWhyFixed(m) {
+  if (m.kind === 'user') {
+    if (m.fixed === 'directory') return t(`${m.name} gets their groups from the directory`);
+    if (m.fixed === 'event') return t(`${m.name} is an event account: its groups come from its event`);
+    return '';
+  }
+  if (m.kind === 'anonymous') return t('Anonymous devices are always in the anonymous group');
+  return t(`Change ${visName(m)}'s groups in its own settings`);
+}
+
+function openVisEdit(viewerKey, targetKey, add) {
+  const ms = visData.members;
+  const viewer = ms.find((m) => m.key === viewerKey);
+  const target = ms.find((m) => m.key === targetKey);
+  if (!viewer || !target || viewer === target) return;
+  const locked = new Set(visData.locked || []);
+  const vFixed = visWhyFixed(viewer);
+  const tFixed = visWhyFixed(target);
+  const vName = visName(viewer);
+  const tName = visName(target);
+  const options = []; // { label, changes, other }
+  const notes = [];
+  if (add) {
+    if (!vFixed) {
+      for (const g of target.out) {
+        if (!locked.has(g)) options.push({ label: t(`${vName} receives ${g}`), changes: [{ user: viewer.name, group: g, in: true }] });
+      }
+    }
+    if (!tFixed) {
+      for (const g of viewer.in) {
+        if (!locked.has(g)) options.push({ label: t(`${tName} sends to ${g}`), changes: [{ user: target.name, group: g, out: true }] });
+      }
+    }
+    if (!vFixed && !tFixed) {
+      for (const g of visData.groups) {
+        if (!locked.has(g) && !target.out.includes(g) && !viewer.in.includes(g)) {
+          options.push({ other: true, label: t(`${vName} receives and ${tName} sends to ${g}`), changes: [{ user: viewer.name, group: g, in: true }, { user: target.name, group: g, out: true }] });
+        }
+      }
+    }
+  } else {
+    // Every group that carries the link has to stop carrying it.
+    for (const g of visThrough(viewer, target)) {
+      const ways = [];
+      if (locked.has(g)) {
+        notes.push(t(`${g} is locked: unlock it in its policies to change it`));
+        continue;
+      }
+      if (!vFixed) ways.push({ label: t(`${vName} stops receiving ${g}`), change: { user: viewer.name, group: g, in: false } });
+      if (!tFixed) ways.push({ label: t(`${tName} stops sending to ${g}`), change: { user: target.name, group: g, out: false } });
+      if (ways.length) options.push({ group: g, ways });
+    }
+  }
+  for (const why of [vFixed, tFixed]) if (why) notes.push(why);
+  visEdit = { viewer, target, add, options };
+  $('#vis-edit-title').textContent = add ? t(`Let ${vName} see ${tName}`) : t(`Stop ${vName} seeing ${tName}`);
+  const radio = (name, i, label, checked) => `<label class="check"><input type="radio" name="${name}" value="${i}"${checked ? ' checked' : ''}> <span data-no-i18n>${esc(label)}</span></label>`;
+  let body = '';
+  if (add) {
+    const main = options.filter((o) => !o.other);
+    const other = options.filter((o) => o.other);
+    body = main.map((o) => radio('opt', options.indexOf(o), o.label, o === options[0])).join('')
+      + (other.length ? `<details${main.length ? '' : ' open'}><summary class="muted">${esc(t('Through another group'))}</summary>${other.map((o) => radio('opt', options.indexOf(o), o.label, !main.length && o === other[0])).join('')}</details>` : '');
+  } else {
+    body = options.map((o, i) => `<fieldset class="vis-group"><legend data-no-i18n>${esc(o.group)}</legend>${o.ways.map((w, j) => radio(`g${i}`, j, w.label, j === 0)).join('')}</fieldset>`).join('');
+  }
+  const possible = add ? options.length > 0 : options.length > 0 && notes.length === 0;
+  $('#vis-edit-body').innerHTML = (body || '') + (notes.length ? `<ul class="vis-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '')
+    + (!options.length ? `<p class="muted">${esc(t('There is no way to change this here.'))}</p>` : '');
+  $('#vis-edit-apply').disabled = !possible;
+  $('#vis-edit-effects').innerHTML = '';
+  $('#vis-edit-dialog').showModal();
+  if (possible) visPreview();
+}
+
+function visEditChanges() {
+  const f = $('#vis-edit-form');
+  if (visEdit.add) {
+    const o = visEdit.options[Number(f.querySelector('input[name="opt"]:checked')?.value)];
+    return o ? o.changes : [];
+  }
+  return visEdit.options.map((o, i) => o.ways[Number(f.querySelector(`input[name="g${i}"]:checked`)?.value)]?.change).filter(Boolean);
+}
+
+// visPreview shows what else the chosen change would change.
+async function visPreview() {
+  const changes = visEditChanges();
+  if (!changes.length) return;
+  const after = await api('POST', 'api/visibility/preview', { changes });
+  const before = visData.members;
+  const key = (m) => m.key;
+  const am = new Map(after.members.map((m) => [key(m), m]));
+  const lines = [];
+  for (const a of before) {
+    for (const b of before) {
+      if (a === b) continue;
+      const was = visThrough(a, b).length > 0;
+      const a2 = am.get(a.key);
+      const b2 = am.get(b.key);
+      if (!a2 || !b2) continue;
+      const now = visThrough(a2, b2).length > 0;
+      if (was === now || (a.key === visEdit.viewer.key && b.key === visEdit.target.key)) continue;
+      lines.push(now ? t(`${visName(a)} will also see ${visName(b)}`) : t(`${visName(a)} will no longer see ${visName(b)}`));
+    }
+  }
+  $('#vis-edit-effects').innerHTML = lines.length
+    ? `<p><strong>${esc(t(`This also changes ${lines.length} other links:`))}</strong></p><ul class="vis-list">${lines.slice(0, 20).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${lines.length > 20 ? `<p class="muted">${esc(t(`and ${lines.length - 20} more`))}</p>` : ''}`
+    : `<p class="muted">${esc(t('Nothing else changes.'))}</p>`;
+}
+
+$('#vis-edit-form').addEventListener('change', () => visPreview().catch((e) => { $('#vis-edit-effects').innerHTML = `<p class="error">${esc(e.message)}</p>`; }));
+
+$('#vis-edit-dialog').addEventListener('close', guard(async () => {
+  if ($('#vis-edit-dialog').returnValue !== 'apply' || !visEdit) return;
+  const changes = visEditChanges();
+  if (!changes.length) return;
+  visData = await api('POST', 'api/visibility/change', { changes });
+  renderVisibility();
+  toast(visEdit.add ? t(`${visName(visEdit.viewer)} now sees ${visName(visEdit.target)}`) : t(`${visName(visEdit.viewer)} no longer sees ${visName(visEdit.target)}`));
+  loadGroups();
+}));
 
 async function loadGroups() {
   loadVisibility().catch(() => {});
@@ -2726,7 +2865,7 @@ async function loadGroups() {
   $('#groups-table tbody').innerHTML = groups.map((g) => {
     const members = g.members.map((m) => {
       const leaves = m.expires ? t(`leaves ${new Date(m.expires).toLocaleDateString()}`) : '';
-      return `<span class="member pill"${leaves ? ` title="${esc(leaves)}"` : ''}>${esc(m.username)}${DIR_LABEL[m.direction] ? ` <span class="dir">${DIR_LABEL[m.direction]}</span>` : ''}${m.expires ? ' <span class="dir">⏱</span>' : ''}${g.locked ? '' : `<button title="Remove from group" data-remove="${esc(m.username)}" data-group="${esc(g.name)}">×</button>`}</span>`;
+      return `<span class="member pill"${leaves ? ` title="${esc(leaves)}"` : ''}>${esc(m.username)}${DIR_LABEL[m.direction] ? ` <span class="dir">${DIR_LABEL[m.direction]}</span>` : ''}${g.locked ? (m.expires ? ' <span class="dir">⏱</span>' : '') : `<button class="until${m.expires ? ' set' : ''}" title="${esc(leaves || t('Set when they leave the group'))}" data-until="${esc(m.username)}" data-group="${esc(g.name)}" data-current="${esc(m.until || '')}">⏱</button><button title="Remove from group" data-remove="${esc(m.username)}" data-group="${esc(g.name)}">×</button>`}</span>`;
     }).join('');
     const implicit = g.builtin ? '<div class="muted">Also: users without groups and plaintext TCP clients</div>' : '';
     return `<tr>
@@ -2773,6 +2912,7 @@ $('#groups-table').addEventListener('click', guard(async (e) => {
   const group = b.dataset.group;
   const path = `api/groups/${encodeURIComponent(group)}`;
   if (b.dataset.act === 'policy') return openGroupPolicy(group);
+  if (b.dataset.until) return openUntil(b.dataset.until, group, b.dataset.current);
   if (b.dataset.remove) {
     await api('DELETE', `${path}/members/${encodeURIComponent(b.dataset.remove)}`);
     toast(`${b.dataset.remove} removed from ${group}`);
@@ -2792,6 +2932,36 @@ $('#groups-table').addEventListener('click', guard(async (e) => {
   } else {
     return;
   }
+  loadGroups();
+}));
+
+// ---- when a member leaves a group ----
+
+let untilFor = null;
+
+function openUntil(user, group, current) {
+  untilFor = { user, group };
+  $('#until-title').textContent = t(`When ${user} leaves ${group}`);
+  const f = $('#until-form');
+  const d = current ? new Date(current) : new Date(Date.now() + 7 * 86400000);
+  f.until.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const now = new Date();
+  f.until.min = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  $('#until-clear').hidden = !current;
+  $('#until-dialog').showModal();
+}
+
+$('#until-dialog').addEventListener('close', guard(async () => {
+  const v = $('#until-dialog').returnValue;
+  if (!untilFor || (v !== 'save' && v !== 'clear')) return;
+  const { user, group } = untilFor;
+  let until = '';
+  if (v === 'save') {
+    const [y, m, d] = $('#until-form').until.value.split('-').map(Number);
+    until = new Date(y, m - 1, d, 23, 59, 59).toISOString().replace(/\.\d+Z$/, 'Z');
+  }
+  await api('PUT', `api/groups/${encodeURIComponent(group)}/members/${encodeURIComponent(user)}/until`, { until });
+  toast(until ? t(`${user} leaves ${group} on ${new Date(until).toLocaleDateString()}`) : t(`${user} has no end date in ${group}`));
   loadGroups();
 }));
 

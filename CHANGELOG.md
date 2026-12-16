@@ -10,6 +10,28 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.24.0-rc.2 (2026-12-16)
+
+A pre-release. Also in this pre-release: everything in rc.1 below.
+
+**Changing who sees whom.** The Who sees whom diagram (Groups) can now
+change it. Click an empty square to let that row see that column, or a dot
+to stop it; in a person's lists, **Stop**, **Make two-way**, **Let … see
+them** and **Let them see …** do the same. EdgeTAK offers the ways to do
+it (who receives or sends to which group) and, because groups are shared,
+lists every other link the change would make or break before you
+**Apply**. Directory and event accounts, the anonymous devices and locked
+groups can't be changed there, and the bridges keep their own settings.
+Turning a direction on also undoes switching it off in ATAK's Channels.
+Changes are recorded in the audit log.
+
+**When a member leaves.** The ⏱ on a member in the Groups table sets the
+day they leave that group, for example a visitor until Friday. They are
+removed at the end of that day and the audit log records it; **No end
+date** takes it off. A group's own membership length still applies when it
+comes first, and the ⏱ shows whichever end comes first. Like the group
+policies, it applies to local users.
+
 ## v1.24.0-rc.1 (2026-12-16)
 
 A pre-release.

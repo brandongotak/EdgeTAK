@@ -65,6 +65,9 @@ type User struct {
 	// Joined is when the user joined each group they are in (for groups'
 	// membership length).
 	Joined map[string]time.Time `json:"joined,omitempty"`
+	// Until is when the user's membership in a group ends, set for this
+	// member alone (Member.Until); the expiry job removes it then.
+	Until map[string]time.Time `json:"until,omitempty"`
 }
 
 // syncJoined records when new memberships started and forgets ended ones.
@@ -72,6 +75,11 @@ func (u *User) syncJoined(now time.Time) {
 	for g := range u.Joined {
 		if u.Direction(g) == "" {
 			delete(u.Joined, g)
+		}
+	}
+	for g := range u.Until {
+		if u.Direction(g) == "" {
+			delete(u.Until, g)
 		}
 	}
 	for _, l := range [][]string{u.Groups, u.GroupsIn, u.GroupsOut} {
@@ -839,6 +847,7 @@ func cloneUser(u *User) *User {
 	c.Inactive = slices.Clone(u.Inactive)
 	c.RecoveryHash = slices.Clone(u.RecoveryHash)
 	c.Joined = maps.Clone(u.Joined)
+	c.Until = maps.Clone(u.Until)
 	return &c
 }
 
@@ -1552,7 +1561,24 @@ type Member struct {
 	Username  string    `json:"username"`
 	Direction string    `json:"direction"` // both, in, out
 	Joined    time.Time `json:"joined,omitzero"`
-	Expires   time.Time `json:"expires,omitzero"` // when the group's membership length ends it
+	Expires   time.Time `json:"expires,omitzero"` // when it ends: the group's membership length or Until, whichever is first
+	Until     time.Time `json:"until,omitzero"`   // an end set for this member alone
+}
+
+// membershipEnd is when u's membership in g ends (zero: never), and
+// whether that is the member's own end date rather than the group's
+// membership length.
+func membershipEnd(u *User, g *Group) (end time.Time, own bool) {
+	if !MembershipPolicy(u) {
+		return time.Time{}, false
+	}
+	if joined, ok := u.Joined[g.Name]; ok && g.MemberDays > 0 {
+		end = joined.AddDate(0, 0, g.MemberDays)
+	}
+	if until, ok := u.Until[g.Name]; ok && (end.IsZero() || until.Before(end)) {
+		return until, true
+	}
+	return end, false
 }
 
 // ensureGroupsLocked creates records for unknown group names. Callers hold s.mu.
@@ -1573,10 +1599,8 @@ func (s *Store) Groups() []GroupInfo {
 		gi := GroupInfo{Group: *g, Members: []Member{}}
 		for _, u := range s.db.Users {
 			if d := u.Direction(g.Name); d != "" {
-				m := Member{Username: u.Username, Direction: d, Joined: u.Joined[g.Name]}
-				if g.MemberDays > 0 && MembershipPolicy(u) && !m.Joined.IsZero() {
-					m.Expires = m.Joined.AddDate(0, 0, g.MemberDays)
-				}
+				m := Member{Username: u.Username, Direction: d, Joined: u.Joined[g.Name], Until: u.Until[g.Name]}
+				m.Expires, _ = membershipEnd(u, g)
 				gi.Members = append(gi.Members, m)
 			}
 		}
@@ -1636,6 +1660,10 @@ func (s *Store) UpdateGroup(name, newName, description string) ([]string, error)
 				if t, ok := u.Joined[name]; ok {
 					delete(u.Joined, name)
 					u.Joined[newName] = t
+				}
+				if t, ok := u.Until[name]; ok {
+					delete(u.Until, name)
+					u.Until[newName] = t
 				}
 				affected = append(affected, u.Username)
 			}
@@ -1805,37 +1833,34 @@ func (s *Store) AddEveryone(name string) ([]string, error) {
 	return added, s.save()
 }
 
-// Expired is a membership a group's membership length ended.
+// Expired is a membership that ended: by the group's membership length,
+// or (Own) the end date set for the member.
 type Expired struct {
 	User, Group string
+	Own         bool
 }
 
-// ExpireMemberships ends the memberships older than their group's
-// membership length. A membership with no recorded start (from before the
-// policy, or an older version) starts now.
+// ExpireMemberships ends the memberships past their end: the group's
+// membership length or the member's own end date. A membership with no
+// recorded start (from before the policy, or an older version) starts now.
 func (s *Store) ExpireMemberships(now time.Time) ([]Expired, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Expired
 	changed := false
 	for _, g := range s.db.Groups {
-		if g.MemberDays <= 0 {
-			continue
-		}
 		for _, u := range s.db.Users {
 			if !MembershipPolicy(u) || u.Direction(g.Name) == "" {
 				continue
 			}
-			joined, ok := u.Joined[g.Name]
-			if !ok {
+			if _, ok := u.Joined[g.Name]; !ok && g.MemberDays > 0 {
 				u.syncJoined(now)
 				changed = true
-				continue
 			}
-			if !now.Before(joined.AddDate(0, 0, g.MemberDays)) {
+			if end, own := membershipEnd(u, g); !end.IsZero() && !now.Before(end) {
 				u.SetDirection(g.Name, "")
 				u.syncJoined(now)
-				out = append(out, Expired{u.Username, g.Name})
+				out = append(out, Expired{u.Username, g.Name, own})
 				changed = true
 			}
 		}
@@ -1845,6 +1870,26 @@ func (s *Store) ExpireMemberships(now time.Time) ([]Expired, error) {
 	}
 	slices.SortFunc(out, func(a, b Expired) int { return strings.Compare(a.User+"\x00"+a.Group, b.User+"\x00"+b.Group) })
 	return out, s.save()
+}
+
+// SetMemberUntil sets when username's membership in group ends (zero:
+// only the group's membership length, if any, ends it).
+func (s *Store) SetMemberUntil(username, group string, until time.Time) (*User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.db.Users[username]
+	if !ok || u.Direction(group) == "" {
+		return nil, ErrNotFound
+	}
+	if until.IsZero() {
+		delete(u.Until, group)
+	} else {
+		if u.Until == nil {
+			u.Until = map[string]time.Time{}
+		}
+		u.Until[group] = until.UTC()
+	}
+	return cloneUser(u), s.save()
 }
 
 func HashPassword(pw string) (string, error) {

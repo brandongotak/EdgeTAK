@@ -187,9 +187,13 @@ func (s *Server) ExpireGroupMemberships(now time.Time) {
 	}
 	users := map[string]bool{}
 	for _, e := range expired {
-		s.Log.Info("group membership ended (membership length)", "user", e.User, "group", e.Group)
+		why := "the group's membership length ran out"
+		if e.Own {
+			why = "the member's end date came"
+		}
+		s.Log.Info("group membership ended", "user", e.User, "group", e.Group, "why", why)
 		s.Audit.Add(audit.Entry{Actor: "EdgeTAK", Action: "Ended a group membership", Target: e.User + " in " + e.Group,
-			Details: "the group's membership length ran out"})
+			Details: why})
 		users[e.User] = true
 	}
 	for u := range users {
