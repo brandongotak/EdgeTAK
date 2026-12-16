@@ -70,17 +70,19 @@
   <ol>
     <li>Enter a username and a password (8 characters or more).</li>
     <li>Tick their groups. No group means <code>__ANON__</code>, shared with anonymous devices.</li>
-    <li>Tick <em>Administrator</em> only for people who run the server.</li>
+    <li>Choose their <em>Role</em>: <em>User</em>, <em>Read-only administrator</em> or <em>Administrator</em> (only for people who run the server).</li>
     <li><em>Create</em>, then connect their device with <em>QR</em> on their row.</li>
   </ol>
   <h3>The buttons on each user</h3>
   <ul>
     <li><strong>Groups:</strong> which groups, and in which direction: <em>in + out</em> (the usual), <em>in</em> (receive only) or <em>out</em> (send only). Changes reach connected devices at once.</li>
-    <li><strong>Password</strong> sets a new one. <strong>Make admin</strong> / <strong>Revoke admin</strong> changes their role.</li>
+    <li><strong>Password</strong> sets a new one. The <strong>role</strong> menu in their row makes them a user, a read-only administrator or an administrator.</li>
     <li><strong>Disable</strong> cuts them off at once (sign-ins, certificates, connected devices) but keeps the account; <strong>Enable</strong> brings it all back. Prefer it to <em>Delete</em>.</li>
     <li><strong>QR</strong> makes a QR code that connects their phone (see <a data-help="connect">Connecting devices</a>). <strong>Package</strong> downloads a connection package; <strong>Issue .p12</strong> a certificate for clients set up by hand.</li>
     <li><strong>Print a QR sheet…</strong> (above the list) prints a labelled QR card for each chosen user or a whole group.</li>
   </ul>
+  <h3>Read-only administrators</h3>
+  <p>A read-only administrator signs in to the admin console and sees everything in it, with a <em>Read-only</em> mark next to their name, but can't change anything: saving, deleting, sending and starting are refused. They also can't download backups (they hold the server's keys) or make connection packages, which issue certificates. They can still ping devices on the Network page and set up two-factor login for their own account. Their own devices are an ordinary user's, in their groups. Use it for watch officers, trainers and anyone who needs to see the server without running it.</p>
   <h3>Also on this page</h3>
   <ul>
     <li><strong>Two-factor login</strong> for your own account: after the password, a code from an authenticator app. TAK apps are not affected.</li>
@@ -381,6 +383,7 @@
     <li><strong>Geofences:</strong> draw an area or circle and get an alert when devices enter or leave it.</li>
     <li><strong>Logo:</strong> <em>Upload logo…</em> puts your organization's logo in place of the ◆ mark on the console, the sign-in, sign-up and account pages and printed QR sheets, and makes the browser tab and installed-app icons from it. PNG, JPEG or WebP; <em>Remove</em> brings back the default.</li>
     <li><strong>Plain TCP:</strong> turn port 8087 (unencrypted, anonymous devices that only see <code>__ANON__</code>) on or off without a restart. Turning it off closes the port and disconnects those devices. If the server has a firewall, open 8087 there too (<code>sudo ufw allow 8087/tcp</code>).</li>
+    <li><strong>UDP CoT input:</strong> receives CoT events sent to a UDP port (8087 unless you change it), one event in each datagram, as XML or TAK Protocol, from sensors, scripts and radio gateways that can't keep a TCP connection (TAK Server's <code>stdudp</code> input). Choose the group what's received goes to, and list the addresses or ranges allowed to send: UDP has no login and a sender's address can be faked. Each sender is rate-limited, and a datagram can't stand in for a device that is connected. The list shows who sent what. Open the port in the server's firewall too (<code>sudo ufw allow 8087/udp</code>); with Docker, publish <code>8087:8087/udp</code>.</li>
     <li><strong>Let's Encrypt:</strong> enter a domain name whose DNS record points at this server (and optionally an email address), then <strong>Turn on</strong>. EdgeTAK restarts and requests a Let's Encrypt certificate for the enrollment port (8446), so apps can quick-connect with just the address, a username and a password. Port 80 must be open to the internet, in the server's firewall and the cloud provider's. The domain becomes the public host; connection packages and QR codes made before keep the old address. <strong>Turn off</strong> goes back to the EdgeTAK certificate.</li>
     <li><strong>Mesh bridge:</strong> connects ATAK's mesh (devices sharing positions and chat over multicast on Wi-Fi or MANET radios, without a server) to EdgeTAK. Tick the interface the radios are on, choose the group what's heard goes to and the groups sent back, and what to send (positions, chat, emergencies, drawings). Radio teams and server users then see each other, and radios can send direct chat to server users.</li>
     <li><strong>Meshtastic gateway:</strong> connects a Meshtastic LoRa radio, over Wi-Fi or Ethernet (its address; port 4403) or USB (Linux), so the people on its mesh appear here: ATAK users with the Meshtastic plugin (positions, chat, emergencies) and, if ticked, every other radio's position, with its channel messages as chat. Chat, emergencies and the positions of devices connected here go out over the radio, chat also as Meshtastic text for the Meshtastic apps; a LoRa channel carries little, so positions are sent at most every few minutes, and direct messages go out only to a radio on the mesh. The list shows the radios heard; the radio log says when a direct message wasn't delivered. Radios on firmware 2.8 or later use TAK v2.</li>

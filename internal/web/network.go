@@ -19,7 +19,6 @@ import (
 
 	"github.com/brandongotak/EdgeTAK/internal/cot"
 	"github.com/brandongotak/EdgeTAK/internal/federation"
-	"github.com/brandongotak/EdgeTAK/internal/router"
 	"github.com/brandongotak/EdgeTAK/internal/store"
 )
 
@@ -220,26 +219,36 @@ func (s *Server) networkView() networkView {
 		}
 	}
 
-	taps := map[*router.Client]string{}
+	taps := map[string]bool{}
 	for _, td := range s.Router.TapDevices() {
-		key, ok := taps[td.Tap]
-		if !ok {
-			key = fmt.Sprintf("t%d", td.Tap.ID)
-			taps[td.Tap] = key
+		// What came in over UDP is shown in the network of the address it
+		// came from: radio gateways and sensors on a radio network.
+		network, ip := "server", addrString(endpointAddr(td.Ev))
+		key := fmt.Sprintf("t%d", td.Tap.ID)
+		if td.Tap.Transport == "udp" && s.UDPIn != nil {
+			if a, ok := s.UDPIn.From(td.Ev.UID); ok {
+				network, ip = rr.classify(a), a.String()
+				key += "@" + network
+			}
+		}
+		if !taps[key] {
+			taps[key] = true
 			kind, name := td.Tap.Transport, ""
 			switch kind {
 			case "meshtastic":
 				name = "Meshtastic radio"
 			case "mesh":
 				name = "ATAK mesh (multicast)"
+			case "udp":
+				name = "UDP CoT input"
 			default:
 				kind, name = "extension", strings.TrimPrefix(td.Tap.Username, "extension:")
 			}
-			v.Gateways = append(v.Gateways, netGateway{Key: key, Name: name, Kind: kind, Network: "server"})
-			used["server"] = true
+			v.Gateways = append(v.Gateways, netGateway{Key: key, Name: name, Kind: kind, Network: network})
+			used[network] = true
 		}
-		d := netDevice{Key: key + "/" + td.Ev.UID, UID: td.Ev.UID, Callsign: td.Ev.Callsign(), IP: addrString(endpointAddr(td.Ev)),
-			Heard: td.At, Network: "server", Gateway: key}
+		d := netDevice{Key: key + "/" + td.Ev.UID, UID: td.Ev.UID, Callsign: td.Ev.Callsign(), IP: ip,
+			Heard: td.At, Network: network, Gateway: key}
 		fillPos(&d, td.Ev)
 		v.Devices = append(v.Devices, d)
 	}

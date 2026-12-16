@@ -22,7 +22,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/api/login", s.signIn)
 	mux.HandleFunc("POST /admin/api/logout", s.signOut)
 	mux.HandleFunc("GET /admin/api/me", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
-		writeJSON(w, http.StatusOK, map[string]any{"username": id.Username, "groups": id.Groups})
+		writeJSON(w, http.StatusOK, map[string]any{"username": id.Username, "groups": id.Groups, "read_only": id.Viewer || id.ReadOnly})
 	}))
 	mux.HandleFunc("GET /admin/api/status", s.admin(s.status))
 	mux.HandleFunc("GET /admin/api/clients", s.admin(s.listClients))
@@ -183,6 +183,7 @@ type userView struct {
 	GroupsOut  []string  `json:"groups_out"` // send only
 	Inactive   []string  `json:"inactive"`   // channels the user switched off ("group:IN")
 	Admin      bool      `json:"admin"`
+	Viewer     bool      `json:"viewer"` // a read-only administrator
 	Created    time.Time `json:"created"`
 	Online     int       `json:"online"`
 	TwoFactor  bool      `json:"two_factor"`
@@ -202,7 +203,7 @@ func newUserView(u *store.User, online int) userView {
 		}
 		return l
 	}
-	return userView{u.Username, nn(u.Groups), nn(u.GroupsIn), nn(u.GroupsOut), nn(u.Inactive), u.Admin, u.Created, online, u.TwoFactor(), u.Source, u.DirectoryOff, u.Disabled, u.DisabledBy, u.DisabledAt, "", time.Time{}}
+	return userView{u.Username, nn(u.Groups), nn(u.GroupsIn), nn(u.GroupsOut), nn(u.Inactive), u.Admin, u.Viewer && !u.Admin, u.Created, online, u.TwoFactor(), u.Source, u.DirectoryOff, u.Disabled, u.DisabledBy, u.DisabledAt, "", time.Time{}}
 }
 
 // applyUserGroups pushes a user's current memberships to their live connections.
@@ -250,6 +251,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, id *identity
 		Password string   `json:"password"`
 		Groups   []string `json:"groups"`
 		Admin    bool     `json:"admin"`
+		Viewer   bool     `json:"viewer"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
@@ -276,6 +278,11 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, id *identity
 		jsonError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if req.Viewer && !req.Admin {
+		if nu, err := s.Store.UpdateUser(u.Username, func(u *store.User) error { u.Viewer = true; return nil }); err == nil {
+			u = nu
+		}
+	}
 	s.Log.Info("user created", "admin", id.Username, "user", u.Username, "groups", u.Groups)
 	s.autoJoin(u.Username)
 	if nu, ok := s.Store.User(u.Username); ok {
@@ -292,13 +299,14 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, id *identity
 		GroupsIn  *[]string `json:"groups_in"`
 		GroupsOut *[]string `json:"groups_out"`
 		Admin     *bool     `json:"admin"`
+		Viewer    *bool     `json:"viewer"` // true: a read-only administrator, no longer a full one
 		Disabled  *bool     `json:"disabled"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if req.Admin != nil && !*req.Admin && name == id.Username {
+	if (req.Admin != nil && !*req.Admin || req.Viewer != nil && *req.Viewer) && name == id.Username {
 		jsonError(w, http.StatusBadRequest, "you cannot remove your own administrator role")
 		return
 	}
@@ -348,6 +356,15 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, id *identity
 		}
 		if req.Admin != nil {
 			u.Admin = *req.Admin
+			if u.Admin {
+				u.Viewer = false
+			}
+		}
+		if req.Viewer != nil {
+			u.Viewer = *req.Viewer
+			if u.Viewer {
+				u.Admin = false
+			}
 		}
 		if req.Disabled != nil && *req.Disabled != u.Disabled {
 			u.Disabled = *req.Disabled

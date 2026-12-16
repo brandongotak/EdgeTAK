@@ -33,9 +33,12 @@ type User struct {
 	GroupsOut    []string `json:"groups_out,omitempty"` // send only
 	// Inactive lists memberships the user switched off from their client
 	// (ATAK "Channels"), as "group:IN" / "group:OUT".
-	Inactive []string  `json:"inactive,omitempty"`
-	Admin    bool      `json:"admin"`
-	Created  time.Time `json:"created"`
+	Inactive []string `json:"inactive,omitempty"`
+	Admin    bool     `json:"admin"`
+	// Viewer: a read-only administrator, who can open the admin console
+	// and see everything in it but change nothing. Admin overrides it.
+	Viewer  bool      `json:"viewer,omitempty"`
+	Created time.Time `json:"created"`
 
 	// Directory users (LDAP / Active Directory) sign in with their directory
 	// password and get their groups from it; they have no local password.
@@ -326,6 +329,35 @@ type db struct {
 	Mesh MeshSettings `json:"mesh"`
 
 	Meshtastic MeshtasticSettings `json:"meshtastic"`
+
+	UDPInput UDPInputSettings `json:"udp_input"`
+}
+
+// UDPInputSettings are the UDP CoT input's (see internal/udpin): CoT
+// events sent to a UDP port, from sensors, scripts and radios that can't
+// keep a TCP connection.
+type UDPInputSettings struct {
+	Enabled bool `json:"enabled"`
+	Port    int  `json:"port"` // 8087 when 0, as TAK Server's stdudp
+	// Group is where what's received goes.
+	Group string `json:"group"`
+	// Allow: the addresses and ranges it accepts from (CIDR or single
+	// addresses); none: any.
+	Allow []string `json:"allow"`
+}
+
+// Normalized fills in the defaults.
+func (u UDPInputSettings) Normalized(anonGroup string) UDPInputSettings {
+	if u.Port == 0 {
+		u.Port = 8087
+	}
+	if u.Group == "" {
+		u.Group = anonGroup
+	}
+	if u.Allow == nil {
+		u.Allow = []string{}
+	}
+	return u
 }
 
 // MeshSettings are the mesh bridge's: ATAK's multicast (mesh) network on
@@ -1638,6 +1670,9 @@ func (s *Store) UpdateGroup(name, newName, description string) ([]string, error)
 		if i := slices.Index(s.db.Meshtastic.ToMesh, name); i >= 0 {
 			s.db.Meshtastic.ToMesh[i] = newName
 		}
+		if s.db.UDPInput.Group == name {
+			s.db.UDPInput.Group = newName
+		}
 	}
 	return affected, s.save()
 }
@@ -1673,6 +1708,9 @@ func (s *Store) DeleteGroup(name string) ([]string, error) {
 		s.db.Meshtastic.Group = "" // the anonymous group
 	}
 	s.db.Meshtastic.ToMesh = slices.DeleteFunc(s.db.Meshtastic.ToMesh, func(g string) bool { return g == name })
+	if s.db.UDPInput.Group == name {
+		s.db.UDPInput.Group = "" // the anonymous group
+	}
 	return affected, s.save()
 }
 
@@ -3796,6 +3834,24 @@ func (s *Store) SetMeshtastic(m MeshtasticSettings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.db.Meshtastic = m
+	return s.save()
+}
+
+// ---- UDP CoT input ----
+
+func (s *Store) UDPInput() UDPInputSettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	u := s.db.UDPInput
+	u.Allow = slices.Clone(u.Allow)
+	return u
+}
+
+func (s *Store) SetUDPInput(u UDPInputSettings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u.Allow = slices.Clone(u.Allow)
+	s.db.UDPInput = u
 	return s.save()
 }
 

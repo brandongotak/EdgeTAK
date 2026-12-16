@@ -46,6 +46,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/store"
 	"github.com/brandongotak/EdgeTAK/internal/stream"
 	"github.com/brandongotak/EdgeTAK/internal/tlstrace"
+	"github.com/brandongotak/EdgeTAK/internal/udpin"
 	"github.com/brandongotak/EdgeTAK/internal/web"
 	"github.com/brandongotak/EdgeTAK/internal/xmpp"
 )
@@ -425,6 +426,8 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 	ws.Mesh = &mesh.Bridge{Router: a.Router, Log: a.Log.With("component", "mesh"), AnonGroup: a.Cfg.AnonymousGroup,
 		Transport: &mesh.UDP{Log: a.Log.With("component", "mesh")}}
 	ws.Mesh.Start(ctx, a.Store.Mesh())
+	ws.UDPIn = &udpin.Input{Router: a.Router, Log: a.Log.With("component", "udp-input"), AnonGroup: a.Cfg.AnonymousGroup}
+	ws.UDPIn.Start(ctx, a.Store.UDPInput())
 	ws.Meshtastic = &meshtastic.Gateway{Router: a.Router, Log: a.Log.With("component", "meshtastic"), AnonGroup: a.Cfg.AnonymousGroup}
 	ws.Meshtastic.Start(ctx, a.Store.Meshtastic())
 	ws.Extensions = &extension.Manager{Dir: filepath.Join(a.DataDir, "extensions"), DataDir: filepath.Join(a.DataDir, "extension-data"),

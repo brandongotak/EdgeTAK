@@ -43,6 +43,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
 	"github.com/brandongotak/EdgeTAK/internal/router"
 	"github.com/brandongotak/EdgeTAK/internal/store"
+	"github.com/brandongotak/EdgeTAK/internal/udpin"
 	"github.com/brandongotak/EdgeTAK/internal/xmpp"
 )
 
@@ -79,6 +80,8 @@ type Server struct {
 	Extensions *extension.Manager
 	// Mesh bridges ATAK's multicast network (set by the app).
 	Mesh *mesh.Bridge
+	// UDPIn is the UDP CoT input (Settings → UDP CoT input).
+	UDPIn *udpin.Input
 	// Meshtastic joins a Meshtastic LoRa radio (set by the app).
 	Meshtastic *meshtastic.Gateway
 	// ZeroTierAPI is the local ZeroTier service's API ("" =
@@ -168,6 +171,9 @@ type identity struct {
 	Groups    []string
 	OutGroups []string
 	Admin     bool
+	// Viewer: a read-only administrator (store.User.Viewer). The console
+	// lets them look; handlers behind it see them as Admin.
+	Viewer    bool
 	Anonymous bool
 	Session   bool   // authenticated via admin console cookie
 	APIKey    string // the name of the API key it authenticated with
@@ -243,6 +249,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.brandingRoutes(mux)
 	s.extensionRoutes(mux)
 	s.meshRoutes(mux)
+	s.udpInputRoutes(mux)
 	s.meshtasticRoutes(mux)
 	s.backupRoutes(mux)
 	s.offlineMapRoutes(mux)
@@ -472,7 +479,7 @@ func (s *Server) userIdentity(name string) *identity {
 
 func (s *Server) fromUser(u *store.User) *identity {
 	in, out := u.Effective(s.Cfg.AnonymousGroup)
-	return &identity{Username: u.Username, Groups: in, OutGroups: out, Admin: u.Admin}
+	return &identity{Username: u.Username, Groups: in, OutGroups: out, Admin: u.Admin, Viewer: u.Viewer && !u.Admin}
 }
 
 func (id *identity) canSee(groups []string) bool {
@@ -535,9 +542,15 @@ func (s *Server) adminIdentity(w http.ResponseWriter, r *http.Request) *identity
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
 		return nil
 	}
-	if !id.Admin {
+	if !id.Admin && !id.Viewer {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "administrator required"})
 		return nil
+	}
+	if id.Viewer {
+		if why := viewerRefused(r); why != "" {
+			jsonError(w, http.StatusForbidden, why)
+			return nil
+		}
 	}
 	if id.ReadOnly && !safeMethod(r.Method) {
 		jsonError(w, http.StatusForbidden, readOnlyKey)
@@ -556,7 +569,37 @@ func (s *Server) adminIdentity(w http.ResponseWriter, r *http.Request) *identity
 			return nil
 		}
 	}
+	if id.Viewer {
+		c := *id
+		c.Admin = true // to see everything the console shows
+		id = &c
+	}
 	return id
+}
+
+const viewerReadOnly = "you are a read-only administrator: you can look but not change anything"
+
+// viewerRefused says why a read-only administrator can't make a request,
+// or "" if they can: they can't change anything, nor download what holds
+// the server's keys or makes certificates.
+func viewerRefused(r *http.Request) string {
+	p := r.URL.Path
+	if !safeMethod(r.Method) {
+		switch {
+		case r.Method == http.MethodPost && (p == "/admin/api/network/ping" || p == "/admin/api/retention/preview"):
+			return ""
+		case strings.HasPrefix(p, "/admin/api/me/2fa"): // their own two-factor login
+			return ""
+		}
+		return viewerReadOnly
+	}
+	switch {
+	case p == "/admin/api/backup/download", strings.HasPrefix(p, "/admin/api/backups/"):
+		return "read-only administrators can't download backups: they hold the server's keys"
+	case p == "/admin/api/connection-package":
+		return "read-only administrators can't make connection packages"
+	}
+	return ""
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

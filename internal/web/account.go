@@ -168,7 +168,8 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		ttl = rememberTTL
 	}
 	s.startSession(w, r, &s.account.mu, s.account.sessions, accountCookie, "/account", u.Username, false, ttl, req.Remember)
-	if u.Admin {
+	console := u.Admin || u.Viewer
+	if console {
 		ttl := sessionTTL
 		if req.Remember {
 			ttl = rememberTTL
@@ -179,9 +180,11 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	what := "Signed in"
 	if u.Admin {
 		what = "Signed in (administrator)"
+	} else if u.Viewer {
+		what = "Signed in (read-only administrator)"
 	}
 	s.auditEvent(r, u.Username, what, "", false)
-	writeJSON(w, http.StatusOK, map[string]any{"username": u.Username, "admin": u.Admin})
+	writeJSON(w, http.StatusOK, map[string]any{"username": u.Username, "admin": console})
 }
 
 // signOut ends both the account and the admin console session.
@@ -229,7 +232,7 @@ func (s *Server) accountMe(w http.ResponseWriter, r *http.Request, u *store.User
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"username": u.Username, "admin": u.Admin, "two_factor": u.TwoFactor(), "groups_in": in, "groups_out": out, "directory": u.Source == "ldap",
+		"username": u.Username, "admin": u.Admin || u.Viewer, "two_factor": u.TwoFactor(), "groups_in": in, "groups_out": out, "directory": u.Source == "ldap",
 		"devices": devices, "certs": certs, "warn_days": rep.WarnDays,
 	})
 }

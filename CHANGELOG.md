@@ -10,6 +10,99 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0 (2026-12-16)
+
+Everything from the v1.23.0 pre-releases, and two new features.
+
+**Meshtastic gateway** (Settings → Meshtastic gateway). Connects a
+Meshtastic LoRa radio, over Wi-Fi or Ethernet (port 4403) or USB on Linux,
+and brings the people on its mesh onto the map: ATAK users with the
+Meshtastic plugin (positions, GeoChat and emergencies, in the original TAK
+format and the TAK v2 format of firmware 2.8 and later), and, if ticked,
+radios without ATAK as markers with their channel messages as chat. Chat,
+emergencies and the positions of devices connected to EdgeTAK go out over
+the radio from the groups you choose, rationed to what a LoRa channel
+carries. Direct messages go over the air only to a radio on the mesh. The
+card shows the radio, the radios heard and the radio's log. The gateway
+includes Meshtastic's TAKPacket compression dictionaries (GPL-3.0; see
+`internal/meshtastic/dict/NOTICE.md`).
+
+**Mumble voice** (Messages → Mumble voice). A Mumble voice server for
+EdgeTAK's users, for Mumla on Android and Mumble on computers, installed
+from the page on Debian, Ubuntu and Raspberry Pi OS. People sign in with
+their EdgeTAK username and password, or in Mumla with a device's EdgeTAK
+certificate; each group gets a channel only its members and admins can
+enter, following group changes live. An option lets anyone in as a guest,
+with any name and no password, in the top channel only. The page sets the
+name, port (64738), size, voice quality and welcome message, and shows the
+channels, who is connected and the server's log. Works with Mumble 1.5 and
+1.3; Ubuntu 22.04's Python Ice package is broken, and the page says so.
+
+**Removing extras.** XMPP chat, Mumble voice and ZeroTier each have a
+Remove button that stops the feature, deletes EdgeTAK's data for it,
+closes its ports and uninstalls its packages (keeping any that other
+software still needs).
+
+**Network page** (Overview → Network). Every connected device, sorted by
+the network it connects from: name your radio networks' address ranges
+and their devices are shown there. Connections that carry other devices'
+positions (radio gateways, phones relaying a mesh) are shown as gateways
+with those devices inside. Each device shows when it was last heard and,
+on Linux, its round-trip time; **Ping** checks one device or a whole
+network, and **Disconnect** closes a connection. The **Federation** switch
+adds each federation partner with the people heard from it in the last
+24 hours, and **Compact** suits big networks. Ping uses the system's
+unprivileged ping, which Linux allows by default on systemd distributions
+(`net.ipv4.ping_group_range`).
+
+**Server log** (Server → Server log). EdgeTAK's last 5,000 log lines in
+the console: errors, warnings or everything, searchable and downloadable,
+with the last 24 hours' errors and warnings counted.
+
+**Group policies** (Groups → Policies). For each group: how new members
+join (in + out, in or out); **auto-join** for new users, with **Add every
+user now**; **members leave** a number of days after joining, recorded in
+the audit log; and **Locked**, so nobody changes its members, renames or
+deletes it by hand. They apply to local users, not directory (LDAP) or
+event accounts.
+
+**Read-only administrators** (new since rc.5). Users → Role has a third
+choice, **Read-only administrator**: they sign in to the admin console and
+see every page, marked **Read-only**, but can't change anything. They
+can't download backups (which hold the server's keys) or make connection
+packages (which issue certificates), but can ping devices on the Network
+page and set up two-factor login for their own account. Their devices are
+an ordinary user's. The Make admin / Revoke admin button is replaced by
+the Role menu.
+
+**UDP CoT input** (new since rc.5; Settings → UDP CoT input). Receives CoT
+sent to a UDP port (8087, like TAK Server's `stdudp` input), one event per
+datagram as XML or TAK Protocol, from sensors, scripts and radio gateways
+that can't keep a TCP connection. Choose the group it goes to and the
+addresses or ranges allowed to send. It is off by default: UDP has no
+login and a sender's address can be faked. Each sender is rate-limited,
+and a datagram can't stand in for a connected device. The card lists the
+senders, and the Network page shows what they sent in the network of the
+sender's address. Open the port in the firewall (`sudo ufw allow
+8087/udp`); in Docker, publish `8087:8087/udp` (commented in
+`docker-compose.yml`).
+
+**Fixes.**
+- On the Groups page, the Description, Rename, Delete and remove-member (×)
+  buttons did nothing.
+- A translated console page could freeze when a label's translation was
+  the same as the English.
+- Installing or removing XMPP, Mumble or ZeroTier while another install
+  was running could fail on the system's package lock.
+
+**Upgrading.** Run the installer again (updating from the console does
+this). It adds the Mumble helper and lets the helpers uninstall packages.
+The service no longer uses `PrivateDevices=yes`: it allows USB serial
+ports only (`DevicePolicy=closed`, `/dev/ttyUSB*` and `/dev/ttyACM*`) and
+adds the `dialout` group where it exists, for the Meshtastic radio. In
+Docker, pass a radio in with the commented `devices` and `group_add` lines
+in `docker-compose.yml`.
+
 ## v1.23.0-rc.5 (2026-12-16)
 
 A pre-release. Also in this pre-release: everything in rc.4, rc.3, rc.2 and

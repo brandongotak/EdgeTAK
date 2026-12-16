@@ -105,6 +105,7 @@ var auditActions = map[string]string{
 	"PATCH /admin/api/users/{name}":                      "Changed user",
 	"POST /admin/api/apps":                               "Uploaded plugins",
 	"PUT /admin/api/mesh":                                "Changed the mesh bridge",
+	"PUT /admin/api/udp-input":                           "Changed the UDP CoT input",
 	"PUT /admin/api/meshtastic":                          "Changed the Meshtastic gateway",
 	"PUT /admin/api/logo":                                "Changed the server logo",
 	"POST /admin/api/backup/restore":                     "Restored a backup (uploaded)",

@@ -625,3 +625,7 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--accent);
 tr.slog-error td { background: color-mix(in srgb, var(--danger) 7%, transparent); }
 .nowrap { white-space: nowrap; }
 #slog-table th:nth-child(1), #slog-table th:nth-child(2) { width: 1%; white-space: nowrap; }
+
+/* A read-only administrator: no buttons that only delete or remove. */
+body.read-only button.danger { display: none; }
+#read-only-pill { align-self: center; }

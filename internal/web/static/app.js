@@ -18,7 +18,15 @@ let fittedOnce = false;
 
 // ---------- API ----------
 
+// A read-only administrator (or a read-only API key) can look but not
+// change anything: the console says so before asking the server.
+let readOnly = false;
+const READ_ONLY_OK = ['api/network/ping', 'api/retention/preview'];
+
 async function api(method, path, body) {
+  if (readOnly && method !== 'GET' && method !== 'HEAD' && !READ_ONLY_OK.includes(path) && !path.startsWith('api/me/2fa')) {
+    throw new Error(t('You are a read-only administrator: you can look but not change anything.'));
+  }
   const opts = { method, headers: { 'X-EdgeTAK': '1' } };
   if (body instanceof FormData) {
     opts.body = body;
@@ -104,6 +112,9 @@ async function start() {
   try {
     const me = await api('GET', 'api/me');
     $('#me').textContent = me.username;
+    readOnly = !!me.read_only;
+    document.body.classList.toggle('read-only', readOnly);
+    $('#read-only-pill').hidden = !readOnly;
   } catch {
     return;
   }
@@ -171,7 +182,7 @@ const loaders = {
   extensions: loadExtensions,
   audit: () => loadAudit(),
   serverlog: () => { slogLast = ''; return loadServerLog(); },
-  settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadLetsEncrypt(), loadMesh(), loadMeshtastic(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
+  settings: () => Promise.all([loadLogo(), loadPlainTCP(), loadUDPInput(), loadLetsEncrypt(), loadMesh(), loadMeshtastic(), loadZeroTier(), loadFRP(), loadFeeds(), loadRetention(), loadEmergencyCard(), loadLostContact(), loadGeofences(), loadLoginGuard(), loadBackups()]),
 };
 
 let currentTab = '';
@@ -2327,15 +2338,18 @@ async function loadUsers() {
   usersByName = Object.fromEntries(users.map((u) => [u.username, u]));
   renderNewUserPicker();
   $('#users-table tbody').innerHTML = users.map((u) => `<tr${u.disabled ? ' class="dim"' : ''}>
-    <td><strong>${esc(u.username)}</strong>${u.disabled ? ` <span class="pill bad" title="Disabled${u.disabled_by ? ' by ' + esc(u.disabled_by) : ''}${u.disabled_at ? ' on ' + esc(date(u.disabled_at)) : ''}">disabled</span>` : ''}${u.source === 'ldap' ? ` <span class="pill" title="Signs in with the directory password; groups come from the directory">directory</span>` : ''}${u.event ? ` <span class="pill" title="Event account: erased when the event ends (${esc(date(u.event_ends))})">event: ${esc(u.event)}</span>` : ''}${u.directory_missing ? ' <span class="pill warn" title="Not found in the directory at the last sync. Its certificates still work: revoke them if the person left.">not in directory</span>' : ''}</td>
+    <td><strong data-no-i18n>${esc(u.username)}</strong>${u.disabled ? ` <span class="pill bad" title="Disabled${u.disabled_by ? ' by ' + esc(u.disabled_by) : ''}${u.disabled_at ? ' on ' + esc(date(u.disabled_at)) : ''}">disabled</span>` : ''}${u.source === 'ldap' ? ` <span class="pill" title="Signs in with the directory password; groups come from the directory">directory</span>` : ''}${u.event ? ` <span class="pill" title="Event account: erased when the event ends (${esc(date(u.event_ends))})">event: ${esc(u.event)}</span>` : ''}${u.directory_missing ? ' <span class="pill warn" title="Not found in the directory at the last sync. Its certificates still work: revoke them if the person left.">not in directory</span>' : ''}</td>
     <td>${userGroupPills(u)}</td>
-    <td>${u.admin ? '<span class="pill ok">admin</span>' : 'user'}${u.two_factor ? ' <span class="pill ok" title="Two-factor login is on">2FA</span>' : ''}</td>
+    <td><select class="small" data-role-user="${esc(u.username)}" aria-label="Role"${u.username === $('#me').textContent || readOnly ? ' disabled' : ''}>
+      <option value="user"${!u.admin && !u.viewer ? ' selected' : ''}>User</option>
+      <option value="viewer"${u.viewer ? ' selected' : ''}>Read-only administrator</option>
+      <option value="admin"${u.admin ? ' selected' : ''}>Administrator</option>
+    </select>${u.two_factor ? ' <span class="pill ok" title="Two-factor login is on">2FA</span>' : ''}</td>
     <td>${u.online ? `<span class="pill ok">${u.online} online</span>` : '<span class="muted">offline</span>'}</td>
     <td>${esc(date(u.created))}</td>
     <td class="actions">
       <button class="small" data-act="groups" data-user="${esc(u.username)}">Groups</button>
       ${u.source === 'ldap' ? '' : `<button class="small" data-act="password" data-user="${esc(u.username)}">Password</button>`}
-      <button class="small" data-act="admin" data-user="${esc(u.username)}" data-admin="${u.admin}">${u.admin ? 'Revoke admin' : 'Make admin'}</button>
       ${u.username === $('#me').textContent ? '' : `<button class="small${u.disabled ? ' primary' : ''}" data-act="disable" data-user="${esc(u.username)}" data-disabled="${!!u.disabled}" title="${u.disabled ? 'Let this user sign in and connect again' : 'Block sign-in, certificates and connections, keeping the account'}">${u.disabled ? 'Enable' : 'Disable'}</button>`}
       ${u.two_factor && u.username !== $('#me').textContent ? `<button class="small" data-act="reset2fa" data-user="${esc(u.username)}" title="For a lost phone">Reset 2FA</button>` : ''}
       ${u.disabled ? '' : `<button class="small" data-act="qr" data-user="${esc(u.username)}" title="ATAK quick-connect QR code for this user">QR</button>`}
@@ -2349,7 +2363,7 @@ $('#user-form').addEventListener('submit', guard(async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   await api('POST', 'api/users', {
-    username: f.get('username'), password: f.get('password'), groups: f.getAll('g'), admin: f.get('admin') === 'on',
+    username: f.get('username'), password: f.get('password'), groups: f.getAll('g'), admin: f.get('role') === 'admin', viewer: f.get('role') === 'viewer',
   });
   e.target.reset();
   toast('User created');
@@ -2422,6 +2436,19 @@ $('#groups-dialog-form').addEventListener('submit', guard(async (e) => {
   loadUsers();
 }));
 
+$('#users-table').addEventListener('change', guard(async (e) => {
+  const sel = e.target.closest('select[data-role-user]');
+  if (!sel) return;
+  const user = sel.dataset.roleUser;
+  const role = sel.value;
+  try {
+    await api('PATCH', `api/users/${encodeURIComponent(user)}`, role === 'viewer' ? { viewer: true } : { admin: role === 'admin', viewer: false });
+    toast(role === 'admin' ? t(`${user} is an administrator`) : role === 'viewer' ? t(`${user} is a read-only administrator`) : t(`${user} is no longer an administrator`));
+  } finally {
+    loadUsers();
+  }
+}));
+
 $('#users-table').addEventListener('click', guard(async (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b) return;
@@ -2451,9 +2478,6 @@ $('#users-table').addEventListener('click', guard(async (e) => {
       if (!confirm(`Turn off two-factor login for ${user}? They sign in with only their password until they set it up again.`)) return;
       await api('DELETE', `${path}/2fa`);
       toast(`Two-factor login reset for ${user}`);
-      break;
-    case 'admin':
-      await api('PATCH', path, { admin: b.dataset.admin !== 'true' });
       break;
     case 'disable': {
       const disable = b.dataset.disabled !== 'true';
@@ -3599,9 +3623,9 @@ function drawNetwork() {
       const own = w.device && byKey.get(w.device);
       const relayed = v.devices.filter((d) => d.gateway === w.key && netMatch(d, q));
       if (q && !relayed.length && !(own && netMatch(own, q))) return '';
-      const kind = { connection: 'gateway', meshtastic: 'Meshtastic', mesh: 'multicast', extension: 'extension' }[w.kind] || w.kind;
+      const kind = { connection: 'gateway', meshtastic: 'Meshtastic', mesh: 'multicast', udp: 'UDP', extension: 'extension' }[w.kind] || w.kind;
       return `<div class="net-gw">
-        <div class="net-gw-head"><strong data-no-i18n>${esc(w.kind === 'meshtastic' || w.kind === 'mesh' ? t(w.name) : w.name)}</strong> <span class="pill">${esc(t(kind))}</span>
+        <div class="net-gw-head"><strong data-no-i18n>${esc(w.kind === 'meshtastic' || w.kind === 'mesh' || w.kind === 'udp' ? t(w.name) : w.name)}</strong> <span class="pill">${esc(t(kind))}</span>
           <span class="muted">${esc(t(`relays ${netCount(v.devices.filter((d) => d.gateway === w.key).length, 'device')}`))}</span></div>
         ${own ? netDeviceHTML(own, false) : ''}
         <div class="net-gw-body">${netList(w.key, relayed, compact) || `<p class="muted">${esc(t('No matching devices'))}</p>`}</div>
@@ -4356,6 +4380,68 @@ $('#mesh-form').addEventListener('submit', guard(async (e) => {
   renderMeshForm(v);
   renderMeshStatus(v);
   toast(body.enabled ? 'Mesh bridge on' : 'Mesh bridge off');
+}));
+
+// ---- UDP CoT input ----
+
+let udpTimer = null;
+
+async function loadUDPInput() {
+  clearTimeout(udpTimer);
+  const [v, groups] = await Promise.all([api('GET', 'api/udp-input'), allGroups.length ? allGroups : api('GET', 'api/groups')]);
+  allGroups = groups;
+  const f = $('#udp-form');
+  if (!f.contains(document.activeElement) && !f.matches(':hover')) renderUDPForm(v);
+  renderUDPStatus(v);
+  udpTimer = setTimeout(() => { if (currentTab === 'settings') loadUDPInput().catch(() => {}); }, 5000);
+}
+
+function renderUDPForm(v) {
+  const f = $('#udp-form');
+  const s = v.settings;
+  f.enabled.checked = s.enabled;
+  f.port.value = s.port;
+  f.allow.value = s.allow.join('\n');
+  const names = allGroups.map((g) => g.name);
+  if (!names.includes(s.group)) names.unshift(s.group);
+  $('#udp-group').innerHTML = names.map((g) => `<option${g === s.group ? ' selected' : ''}>${esc(g)}</option>`).join('');
+}
+
+function renderUDPStatus(v) {
+  const st = v.status || {};
+  const s = v.settings;
+  $('#udp-state').innerHTML = !s.enabled ? '<span class="pill">off</span>'
+    : st.error ? '<span class="pill bad">not working</span>'
+      : st.running ? '<span class="pill ok">on</span>' : '<span class="pill warn">starting</span>';
+  if (!s.enabled) {
+    $('#udp-status').innerHTML = '';
+    return;
+  }
+  const counts = [t(`${st.received || 0} events received`)];
+  if (st.refused) counts.push(t(`${st.refused} from addresses not allowed`));
+  if (st.unreadable) counts.push(t(`${st.unreadable} unreadable`));
+  if (st.limited) counts.push(t(`${st.limited} over the rate limit`));
+  if (st.ignored) counts.push(t(`${st.ignored} ignored (stale, pings, or a connected device's own)`));
+  const rows = (st.senders || []).slice(0, 50).map((p) => `<tr><td data-no-i18n>${esc(p.callsign || '–')}</td><td class="mono" data-no-i18n>${esc(p.addr)}</td><td>${esc(p.format || '')}</td><td>${p.events}</td><td>${esc(ago(p.last))}</td></tr>`).join('');
+  $('#udp-status').innerHTML = `
+    ${st.error ? `<p class="error">${esc(st.error)}</p>` : ''}
+    <p class="muted">${counts.map(esc).join(' · ')}</p>
+    <h3>Senders</h3>
+    ${rows ? `<div class="table-wrap"><table><thead><tr><th>Callsign</th><th>Address</th><th>Format</th><th>Received</th><th>Last heard</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing received yet</p>'}`;
+}
+
+$('#udp-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    enabled: f.enabled.checked, port: Number(f.port.value) || 0, group: f.group.value,
+    allow: f.allow.value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean),
+  };
+  const v = await api('PUT', 'api/udp-input', body);
+  document.activeElement?.blur();
+  renderUDPForm(v);
+  renderUDPStatus(v);
+  toast(body.enabled ? 'UDP CoT input on' : 'UDP CoT input off');
 }));
 
 // ---- Meshtastic gateway ----
