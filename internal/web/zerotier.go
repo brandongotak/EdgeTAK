@@ -116,7 +116,8 @@ type zerotierNetwork struct {
 // zerotierView is the Settings card's state.
 func (s *Server) zerotierView(ctx context.Context) map[string]any {
 	can, why := s.zerotierCanInstall()
-	v := map[string]any{"can_install": can, "install_note": why, "connected": false, "networks": []zerotierNetwork{}}
+	v := map[string]any{"can_install": can, "install_note": why, "connected": false, "networks": []zerotierNetwork{},
+		"can_remove": can && helperCan(zerotierHelper, "remove")}
 	if st := readStatusFile(zerotierStatusFile); st != nil {
 		v["install"] = st
 	}
@@ -177,6 +178,32 @@ func (s *Server) zerotierRoutes(mux *http.ServeMux) {
 			return
 		}
 		s.Log.Info("ZeroTier install requested", "admin", id.Username)
+		writeJSON(w, http.StatusAccepted, s.zerotierView(r.Context()))
+	}))
+	// Leave every network and uninstall ZeroTier.
+	mux.HandleFunc("POST /admin/api/zerotier/remove", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		if ok, _ := s.zerotierCanInstall(); !ok {
+			jsonError(w, http.StatusBadRequest, "EdgeTAK didn't install ZeroTier here, so it can't remove it: uninstall ZeroTier yourself")
+			return
+		}
+		if !helperCan(zerotierHelper, "remove") {
+			jsonError(w, http.StatusBadRequest, "Update EdgeTAK (or rerun the installer) to remove ZeroTier from here.")
+			return
+		}
+		var nets []zerotierNetwork
+		if s.zerotierCall(r.Context(), "GET", "/network", nil, &nets) == nil {
+			for _, n := range nets {
+				if err := s.zerotierCall(r.Context(), "DELETE", "/network/"+n.ID, nil, nil); err != nil {
+					s.Log.Warn("ZeroTier: can't leave a network before removing it", "network", n.ID, "err", err)
+				}
+			}
+		}
+		os.Remove(filepath.Join(s.zerotierDir(), "authtoken"))
+		if s.removePackages(s.zerotierDir(), zerotierHelper, s.zerotierCanInstall) != "removing" {
+			jsonError(w, http.StatusInternalServerError, "can't ask the installer's helper to remove ZeroTier; see EdgeTAK's log")
+			return
+		}
+		s.Log.Info("ZeroTier removal requested", "admin", id.Username, "networks_left", len(nets))
 		writeJSON(w, http.StatusAccepted, s.zerotierView(r.Context()))
 	}))
 	mux.HandleFunc("POST /admin/api/zerotier/networks", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {

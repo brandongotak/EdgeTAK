@@ -10,6 +10,34 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0-rc.4 (2026-12-16)
+
+A pre-release. Also in this pre-release: everything in rc.3, rc.2 and rc.1
+below.
+
+**Removing XMPP chat, Mumble voice and ZeroTier.** Each now has a Remove
+button. **Remove XMPP chat** stops Prosody and deletes its rooms, chat
+history, shared files and settings, closes the chat ports and uninstalls
+`prosody`. **Remove Mumble voice** stops the Mumble server and deletes its
+channels and settings, closes the voice port and uninstalls `mumble-server`,
+`python3-zeroc-ice` and `zeroc-ice-slice`. **Remove ZeroTier** (Settings)
+leaves every network and uninstalls `zerotier-one`, with the package source
+EdgeTAK added for it. A package that other software on the system still
+needs is kept, and the page says which. Libraries the packages brought in
+stay; `sudo apt autoremove` clears them. Each feature can be installed again
+later.
+
+EdgeTAK now writes Prosody's and the Mumble server's files only while the
+feature is on.
+
+**Fixes.** Installing or removing one of these while another install was
+running could fail on the system's package lock; the installer's helpers now
+wait for it.
+
+**Upgrading.** Rerun the installer (updating from the console does this)
+so its helpers can uninstall packages. Until then, Remove still turns the
+feature off and deletes EdgeTAK's data for it.
+
 ## v1.23.0-rc.3 (2026-12-16)
 
 A pre-release. Also in this pre-release: everything in rc.2 and rc.1 below.

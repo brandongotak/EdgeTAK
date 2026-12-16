@@ -134,6 +134,14 @@ func (s *Server) xmppStart(ctx context.Context) {
 // stops or (with restart, when the configuration changed) restarts it.
 func (s *Server) xmppApply(restart bool) error {
 	x := s.xmppEffective()
+	if !x.Enabled {
+		// Off: nothing to write (removing XMPP chat deletes the files).
+		s.XMPP.SetEnabled(false)
+		s.xmpp.mu.Lock()
+		s.xmpp.applied = ""
+		s.xmpp.mu.Unlock()
+		return nil
+	}
 	dir := s.XMPP.Dir
 	if err := os.MkdirAll(filepath.Join(dir, "certs"), 0o750); err != nil {
 		return err
@@ -159,11 +167,12 @@ func (s *Server) xmppApply(restart bool) error {
 	s.xmppSync()
 	key := fmt.Sprintf("%+v", c)
 	s.xmpp.mu.Lock()
-	changed := s.xmpp.applied != key
+	prev := s.xmpp.applied
 	s.xmpp.applied = key
 	s.xmpp.mu.Unlock()
-	s.XMPP.SetEnabled(x.Enabled)
-	if restart && changed && x.Enabled {
+	s.XMPP.SetEnabled(true)
+	// Running with another configuration ("" = it wasn't running).
+	if restart && prev != "" && prev != key {
 		s.XMPP.Restart()
 	}
 	return nil
@@ -199,7 +208,7 @@ func writeFileAtomic(path string, b []byte, mode os.FileMode) error {
 
 // xmppSync gives Prosody the current users, groups and rooms.
 func (s *Server) xmppSync() {
-	if s.XMPP == nil {
+	if s.XMPP == nil || !s.Store.XMPP().Enabled {
 		return
 	}
 	st := xmpp.State{Users: map[string]string{}, Groups: map[string][]string{}, Rooms: []xmpp.Room{}}
@@ -374,6 +383,24 @@ func (s *Server) xmppView() map[string]any {
 	return v
 }
 
+// xmppRemove stops XMPP chat, deletes its files and settings (but not the
+// secret between EdgeTAK and it) and asks the installer's helper to close
+// its ports and uninstall its packages; it returns what became of those (see
+// removePackages).
+func (s *Server) xmppRemove() (string, error) {
+	err := s.XMPP.Remove("request")
+	if _, serr := s.Store.UpdateXMPP(func(x *store.XMPPSettings) error {
+		*x = store.XMPPSettings{Secret: x.Secret}
+		return nil
+	}); serr != nil {
+		err = errors.Join(err, serr)
+	}
+	s.xmpp.mu.Lock()
+	s.xmpp.applied = ""
+	s.xmpp.mu.Unlock()
+	return s.removePackages(s.XMPP.Dir, xmppHelper, s.xmppCanInstall), err
+}
+
 func (s *Server) xmppRoutes(mux *http.ServeMux) {
 	if s.XMPP == nil {
 		return
@@ -446,6 +473,18 @@ func (s *Server) xmppRoutes(mux *http.ServeMux) {
 		}
 		s.Log.Info("Prosody install requested", "admin", id.Username)
 		writeJSON(w, http.StatusAccepted, s.xmppView())
+	}))
+	mux.HandleFunc("POST /admin/api/xmpp/remove", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		pkgs, err := s.xmppRemove()
+		s.Log.Info("XMPP chat removed", "admin", id.Username, "packages", pkgs)
+		if err != nil {
+			s.Log.Warn("XMPP chat: removing it left something behind", "err", err)
+			jsonError(w, http.StatusInternalServerError, "XMPP chat was stopped, but not everything could be deleted: "+err.Error())
+			return
+		}
+		v := s.xmppView()
+		v["removed"] = pkgs
+		writeJSON(w, http.StatusOK, v)
 	}))
 	mux.HandleFunc("POST /admin/api/xmpp/restart", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
 		if !s.xmppEffective().Enabled {

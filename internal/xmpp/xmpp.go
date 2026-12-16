@@ -18,6 +18,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -25,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -435,6 +437,33 @@ func (m *Manager) kick() {
 	case w <- struct{}{}:
 	default:
 	}
+}
+
+// Remove stops Prosody and deletes everything EdgeTAK keeps for it (its
+// configuration, rooms, chat history and shared files), except keep (the
+// installer helper's request file).
+func (m *Manager) Remove(keep ...string) error {
+	m.SetEnabled(false)
+	m.mu.Lock()
+	m.lastState, m.lines, m.restarts, m.lastExit = nil, nil, 0, ""
+	m.mu.Unlock()
+	return removeAllBut(m.Dir, keep)
+}
+
+func removeAllBut(dir string, keep []string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if !slices.Contains(keep, e.Name()) {
+			errs = append(errs, os.RemoveAll(filepath.Join(dir, e.Name())))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Restart stops Prosody; Run starts it again with the current files.

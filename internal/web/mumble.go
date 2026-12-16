@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -122,6 +123,14 @@ func (s *Server) mumbleStart(ctx context.Context) {
 // restarts it.
 func (s *Server) mumbleApply(restart bool) error {
 	x := s.mumbleEffective()
+	if !x.Enabled {
+		// Off: nothing to write (removing Mumble voice deletes the files).
+		s.Mumble.SetEnabled(false)
+		s.mumble.mu.Lock()
+		s.mumble.applied = ""
+		s.mumble.mu.Unlock()
+		return nil
+	}
 	dir := s.Mumble.Dir
 	if err := os.MkdirAll(filepath.Join(dir, "certs"), 0o750); err != nil {
 		return err
@@ -155,11 +164,12 @@ func (s *Server) mumbleApply(restart bool) error {
 	s.mumbleSync()
 	key := fmt.Sprintf("%+v", c)
 	s.mumble.mu.Lock()
-	changed := s.mumble.applied != key
+	prev := s.mumble.applied
 	s.mumble.applied = key
 	s.mumble.mu.Unlock()
-	s.Mumble.SetEnabled(x.Enabled)
-	if restart && changed && x.Enabled {
+	s.Mumble.SetEnabled(true)
+	// Running with another configuration ("" = it wasn't running).
+	if restart && prev != "" && prev != key {
 		s.Mumble.Restart()
 	}
 	return nil
@@ -229,6 +239,9 @@ func (s *Server) mumbleSync() {
 			s.Log.Warn("Mumble: can't save user IDs", "err", err)
 			return
 		}
+	}
+	if !x.Enabled {
+		return // the link only runs while Mumble voice is on
 	}
 	st := mumble.State{Users: map[string]mumble.User{}, Channels: []mumble.Channel{}}
 	for _, u := range users {
@@ -428,6 +441,24 @@ func hostPortString(host string, port int) string {
 	return fmt.Sprintf("%s:%d", host, port)
 }
 
+// mumbleRemove stops Mumble voice, deletes its files and settings (but not
+// the secrets between EdgeTAK and it) and asks the installer's helper to close
+// its ports and uninstall its packages; it returns what became of those (see
+// removePackages).
+func (s *Server) mumbleRemove() (string, error) {
+	err := s.Mumble.Remove("request")
+	if _, serr := s.Store.UpdateMumble(func(x *store.MumbleSettings) error {
+		*x = store.MumbleSettings{Secret: x.Secret, IceSecret: x.IceSecret}
+		return nil
+	}); serr != nil {
+		err = errors.Join(err, serr)
+	}
+	s.mumble.mu.Lock()
+	s.mumble.applied = ""
+	s.mumble.mu.Unlock()
+	return s.removePackages(s.Mumble.Dir, mumbleHelper, s.mumbleCanInstall), err
+}
+
 func (s *Server) mumbleRoutes(mux *http.ServeMux) {
 	if s.Mumble == nil {
 		return
@@ -520,6 +551,18 @@ func (s *Server) mumbleRoutes(mux *http.ServeMux) {
 		}
 		s.Log.Info("Mumble server install requested", "admin", id.Username)
 		writeJSON(w, http.StatusAccepted, s.mumbleView())
+	}))
+	mux.HandleFunc("POST /admin/api/mumble/remove", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
+		pkgs, err := s.mumbleRemove()
+		s.Log.Info("Mumble voice removed", "admin", id.Username, "packages", pkgs)
+		if err != nil {
+			s.Log.Warn("Mumble: removing it left something behind", "err", err)
+			jsonError(w, http.StatusInternalServerError, "Mumble voice was stopped, but not everything could be deleted: "+err.Error())
+			return
+		}
+		v := s.mumbleView()
+		v["removed"] = pkgs
+		writeJSON(w, http.StatusOK, v)
 	}))
 	mux.HandleFunc("POST /admin/api/mumble/restart", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
 		if !s.mumbleEffective().Enabled {

@@ -20,12 +20,15 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -510,6 +513,34 @@ func (m *Manager) kick() {
 	defer m.mu.Unlock()
 	close(m.wake)
 	m.wake = make(chan struct{})
+}
+
+// Remove stops the Mumble server and deletes everything EdgeTAK keeps for
+// it (its configuration, database and the link), except keep (the
+// installer helper's request file).
+func (m *Manager) Remove(keep ...string) error {
+	m.SetEnabled(false)
+	m.mu.Lock()
+	m.lastState, m.lines, m.iceChecked = nil, nil, time.Time{}
+	m.mu.Unlock()
+	for _, c := range []*child{m.server, m.link} {
+		c.mu.Lock()
+		c.restarts, c.lastExit = 0, ""
+		c.mu.Unlock()
+	}
+	entries, err := os.ReadDir(m.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if !slices.Contains(keep, e.Name()) {
+			errs = append(errs, os.RemoveAll(m.path(e.Name())))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Restart stops both processes; Run starts them again with the current

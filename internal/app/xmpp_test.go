@@ -41,16 +41,25 @@ func TestXMPPChat(t *testing.T) {
 	if skipped := mustJSON(v["skipped_users"]); skipped != `["dave@corp"]` {
 		t.Errorf("skipped users = %s", skipped)
 	}
+	if st, v := call("PUT", "/admin/api/xmpp/settings", settings(map[string]any{"enabled": true})); st != 400 {
+		t.Errorf("not installed: %d %v", st, v)
+	}
+	// A stand-in for Prosody (it can't start), so chat can be on: EdgeTAK
+	// writes Prosody's files only then.
+	fake := filepath.Join(t.TempDir(), "prosody")
+	if err := os.WriteFile(fake, []byte("not prosody"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.Web.XMPP.Binary = fake
 	for name, c := range map[string]struct {
 		body map[string]any
 		want int
 	}{
-		"not installed": {settings(map[string]any{"enabled": true}), 400},
-		"bad domain":    {settings(map[string]any{"domain": "not a domain!"}), 400},
-		"same ports":    {settings(map[string]any{"upload_port": 5222}), 400},
-		"local port":    {settings(map[string]any{"port": 5280}), 400},
-		"huge files":    {settings(map[string]any{"upload_mb": 99999}), 400},
-		"ok":            {settings(map[string]any{"domain": "Chat.Example.com", "upload_mb": 50, "history_days": 90, "user_rooms": false}), 200},
+		"bad domain": {settings(map[string]any{"domain": "not a domain!"}), 400},
+		"same ports": {settings(map[string]any{"upload_port": 5222}), 400},
+		"local port": {settings(map[string]any{"port": 5280}), 400},
+		"huge files": {settings(map[string]any{"upload_mb": 99999}), 400},
+		"ok":         {settings(map[string]any{"enabled": true, "domain": "Chat.Example.com", "upload_mb": 50, "history_days": 90, "user_rooms": false}), 200},
 	} {
 		if st, v := call("PUT", "/admin/api/xmpp/settings", c.body); st != c.want {
 			t.Errorf("%s: %d %v", name, st, v)

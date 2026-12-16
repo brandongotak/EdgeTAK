@@ -46,7 +46,7 @@ func mumbleServer(t *testing.T) *Server {
 	if _, err := s.Store.UpdateUser("alice", func(u *store.User) error { u.Groups = []string{"Cyan"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	s.Store.UpdateMumble(func(x *store.MumbleSettings) error { x.Secret = "link-secret"; return nil })
+	s.Store.UpdateMumble(func(x *store.MumbleSettings) error { x.Secret, x.Enabled = "link-secret", true; return nil })
 	return s
 }
 

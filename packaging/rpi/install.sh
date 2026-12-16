@@ -438,7 +438,8 @@ write_zerotier_helper() {
 #!/bin/sh
 # EdgeTAK ZeroTier helper, installed by the EdgeTAK installer.
 # edgetak-zerotier.service runs it as root when the admin console asks for
-# ZeroTier. The only input it takes from EdgeTAK is the word "install". It
+# ZeroTier. The only input it takes from EdgeTAK is the word "install" or
+# "remove" (which uninstalls zerotier-one). It
 # installs zerotier-one from ZeroTier's apt repository, which apt verifies
 # with ZeroTier's release signing key pinned below (fingerprint
 # 74A5 E9C4 58E1 A431 F1DA 57A7 1657 1988 23E5 2A61), and gives EdgeTAK a
@@ -458,6 +459,40 @@ status() { # state message
 	echo "$1: $2"
 }
 fail() { status error "$*"; exit 1; }
+
+# remove_pkgs purges those of the given packages that are installed, except
+# any whose removal would take other software with it (apt removes what
+# depends on a package): those are kept and listed in $kept.
+remove_pkgs() {
+	gone=; kept=
+	command -v apt-get >/dev/null 2>&1 || return 0
+	rtmp=$(mktemp)
+	for p in "$@"; do
+		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
+		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
+			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
+		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
+		# Waits for another install (or the system's updates) to finish.
+		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
+			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
+			rm -f "$rtmp"
+			fail "removing $p failed: $why"
+		fi
+		gone="$gone $p"
+	done
+	rm -f "$rtmp"
+}
+
+# removed_msg what: the status message after remove_pkgs.
+removed_msg() {
+	if [ -n "$kept" ]; then
+		echo "$1 was removed from EdgeTAK; kept the package(s)$kept, which other software on this system needs"
+	elif [ -n "$gone" ]; then
+		echo "$1 was removed (uninstalled$gone)"
+	else
+		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
+	fi
+}
 
 # codename picks ZeroTier's repository for this system (as ZeroTier's own
 # install script does): Debian and Raspberry Pi OS 10 to 13 by codename
@@ -496,6 +531,16 @@ copy_token() {
 mkdir -p "$STATE"
 [ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
 req=$(head -c 16 "$REQUEST" | tr -d '\r\n ')
+# edgetak-helper: remove (EdgeTAK checks for this line)
+if [ "$req" = remove ]; then
+	status running "uninstalling ZeroTier"
+	remove_pkgs zerotier-one
+	rm -f "$TOKEN"
+	# EdgeTAK's package source for it, if nothing kept the package.
+	if [ -z "$kept" ] && grep -qs zerotier-edgetak "$LIST"; then rm -f "$LIST" "$KEYRING"; fi
+	status done "$(removed_msg ZeroTier)"
+	exit 0
+fi
 [ "$req" = install ] || fail "unknown request"
 
 if [ -x /usr/sbin/zerotier-one ] || command -v zerotier-one >/dev/null 2>&1; then
@@ -566,7 +611,7 @@ ZTKEY
 	apt-get update -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >"$tmp" 2>&1 ||
 		fail "the ZeroTier package list couldn't be downloaded or verified: $(tail -n1 "$tmp" | cut -c1-200)"
 	status running "installing ZeroTier"
-	DEBIAN_FRONTEND=noninteractive apt-get install -y zerotier-one >"$tmp" 2>&1 ||
+	DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y zerotier-one >"$tmp" 2>&1 ||
 		fail "installing zerotier-one failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
 fi
 systemctl enable --now zerotier-one >/dev/null 2>&1 || true
@@ -628,7 +673,8 @@ write_xmpp_helper() {
 #!/bin/sh
 # EdgeTAK XMPP chat helper, installed by the EdgeTAK installer.
 # edgetak-xmpp.service runs it as root when the admin console asks for XMPP
-# chat. The only input it takes from EdgeTAK is the word "install". It
+# chat. The only input it takes from EdgeTAK is the word "install" or
+# "remove" (which closes the ports and uninstalls prosody). It
 # installs the system's prosody package (verified by apt as usual), turns
 # off the system's own Prosody service, since EdgeTAK runs Prosody itself
 # with its own configuration, and opens the chat ports in the firewall.
@@ -645,6 +691,40 @@ status() { # state message
 }
 fail() { status error "$*"; exit 1; }
 
+# remove_pkgs purges those of the given packages that are installed, except
+# any whose removal would take other software with it (apt removes what
+# depends on a package): those are kept and listed in $kept.
+remove_pkgs() {
+	gone=; kept=
+	command -v apt-get >/dev/null 2>&1 || return 0
+	rtmp=$(mktemp)
+	for p in "$@"; do
+		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
+		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
+			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
+		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
+		# Waits for another install (or the system's updates) to finish.
+		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
+			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
+			rm -f "$rtmp"
+			fail "removing $p failed: $why"
+		fi
+		gone="$gone $p"
+	done
+	rm -f "$rtmp"
+}
+
+# removed_msg what: the status message after remove_pkgs.
+removed_msg() {
+	if [ -n "$kept" ]; then
+		echo "$1 was removed from EdgeTAK; kept the package(s)$kept, which other software on this system needs"
+	elif [ -n "$gone" ]; then
+		echo "$1 was removed (uninstalled$gone)"
+	else
+		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
+	fi
+}
+
 open_ports() {
 	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
 		for p in $PORTS; do ufw allow "$p/tcp" comment "EdgeTAK XMPP" >/dev/null || true; done
@@ -654,9 +734,26 @@ open_ports() {
 	fi
 }
 
+close_ports() {
+	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+		for p in $PORTS; do ufw delete allow "$p/tcp" >/dev/null 2>&1 || true; done
+	elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+		for p in $PORTS; do firewall-cmd -q --permanent --remove-port="$p/tcp" || true; done
+		firewall-cmd -q --reload || true
+	fi
+}
+
 mkdir -p "$STATE"
 [ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
 req=$(head -c 16 "$REQUEST" | tr -d '\r\n ')
+# edgetak-helper: remove (EdgeTAK checks for this line)
+if [ "$req" = remove ]; then
+	status running "closing the chat ports and uninstalling Prosody"
+	close_ports
+	remove_pkgs prosody
+	status done "$(removed_msg Prosody)"
+	exit 0
+fi
 [ "$req" = install ] || fail "unknown request"
 
 if command -v prosody >/dev/null 2>&1; then
@@ -669,7 +766,7 @@ else
 	DEBIAN_FRONTEND=noninteractive apt-get update >"$tmp" 2>&1 ||
 		fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
 	status running "installing Prosody"
-	DEBIAN_FRONTEND=noninteractive apt-get install -y prosody >"$tmp" 2>&1 ||
+	DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y prosody >"$tmp" 2>&1 ||
 		fail "installing prosody failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
 fi
 # EdgeTAK runs its own Prosody; the system's would hold the same ports.
@@ -717,7 +814,8 @@ write_mumble_helper() {
 # EdgeTAK Mumble voice helper, installed by the EdgeTAK installer.
 # edgetak-mumble.service runs it as root when the admin console asks. The
 # only input it takes from EdgeTAK is "install <port>", "open <port>" (a
-# number, which it checks) or "close". It installs the system's
+# number, which it checks), "close" or "remove" (which closes the port and
+# uninstalls the packages below). It installs the system's
 # mumble-server package and Python's Ice (verified by apt as usual), turns
 # off the system's own Mumble service, since EdgeTAK runs the Mumble server
 # itself with its own configuration, and opens the voice port (TCP and UDP)
@@ -733,6 +831,40 @@ status() { # state message
 	echo "$1: $2"
 }
 fail() { status error "$*"; exit 1; }
+
+# remove_pkgs purges those of the given packages that are installed, except
+# any whose removal would take other software with it (apt removes what
+# depends on a package): those are kept and listed in $kept.
+remove_pkgs() {
+	gone=; kept=
+	command -v apt-get >/dev/null 2>&1 || return 0
+	rtmp=$(mktemp)
+	for p in "$@"; do
+		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
+		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
+			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
+		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
+		# Waits for another install (or the system's updates) to finish.
+		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
+			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
+			rm -f "$rtmp"
+			fail "removing $p failed: $why"
+		fi
+		gone="$gone $p"
+	done
+	rm -f "$rtmp"
+}
+
+# removed_msg what: the status message after remove_pkgs.
+removed_msg() {
+	if [ -n "$kept" ]; then
+		echo "$1 was removed from EdgeTAK; kept the package(s)$kept, which other software on this system needs"
+	elif [ -n "$gone" ]; then
+		echo "$1 was removed (uninstalled$gone)"
+	else
+		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
+	fi
+}
 
 ufw=; fwd=
 command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' && ufw=1
@@ -774,6 +906,14 @@ if [ "${1:-}" = close ] && [ $# -eq 1 ]; then
 	status done "closed the Mumble port"
 	exit 0
 fi
+# edgetak-helper: remove (EdgeTAK checks for this line)
+if [ "${1:-}" = remove ] && [ $# -eq 1 ]; then
+	status running "closing the voice port and uninstalling the Mumble server"
+	close_ports
+	remove_pkgs mumble-server python3-zeroc-ice zeroc-ice-slice
+	status done "$(removed_msg "The Mumble server")"
+	exit 0
+fi
 { [ "${1:-}" = install ] || [ "${1:-}" = open ]; } && [ $# -eq 2 ] || fail "unknown request"
 printf '%s' "$2" | grep -Eq '^[0-9]{1,5}$' && [ "$2" -ge 1 ] && [ "$2" -le 65535 ] || fail "invalid port"
 
@@ -791,7 +931,7 @@ if [ "$1" = install ]; then
 			fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
 		status running "installing the Mumble server"
 		# shellcheck disable=SC2086
-		DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs >"$tmp" 2>&1 ||
+		DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y $pkgs >"$tmp" 2>&1 ||
 			fail "installing$pkgs failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
 	fi
 	# EdgeTAK runs its own Mumble server; the system's would hold the port.

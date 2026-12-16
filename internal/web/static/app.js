@@ -3276,6 +3276,7 @@ function renderXMPP(v) {
   if (st.last_exit) warn.push(`Prosody stopped unexpectedly (${st.last_exit}); see its log below.`);
   $('#xmpp-warnings').innerHTML = warn.map((w) => `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">●</span> <span>${esc(w)}</span></div>`).join('');
   $('#xmpp-restart').hidden = !st.running;
+  $('#xmpp-remove').disabled = installing;
 
   $('#xmpp-details').innerHTML = `<dt>${esc(t('Server domain'))}</dt><dd>${esc(v.domain)}</dd>
     ${v.public_host && v.public_host !== v.domain ? `<dt>${esc(t('Custom host'))}</dt><dd>${esc(v.public_host)}</dd>` : ''}<dt>${esc(t('Port'))}</dt><dd>${set.port}</dd>
@@ -3346,6 +3347,7 @@ function renderMumble(v) {
   if (set.enabled && st.running && !st.linked) warn.push(t('EdgeTAK isn\'t linked to the Mumble server yet, so nobody can sign in; see the log below.'));
   $('#mumble-warnings').innerHTML = warn.map((w) => `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">●</span> <span>${esc(w)}</span></div>`).join('');
   $('#mumble-restart').hidden = !st.running;
+  $('#mumble-remove').disabled = installing;
 
   $('#mumble-details').innerHTML = `<dt>${esc(t('Address'))}</dt><dd>${esc(v.host)}</dd><dt>${esc(t('Port'))}</dt><dd>${set.port}</dd>
     <dt>${esc(t('Username'))}</dt><dd>${esc(t('the EdgeTAK username'))}</dd><dt>${esc(t('Password'))}</dt><dd>${esc(t('the EdgeTAK password'))}</dd>
@@ -3382,6 +3384,13 @@ $('#mumble-form').addEventListener('submit', guard(async (e) => {
   toast(f.enabled.checked ? 'Mumble voice settings saved' : 'Mumble voice is off');
 }));
 
+$('#mumble-remove').addEventListener('click', guard(async () => {
+  if (!confirm('Remove Mumble voice from this server? EdgeTAK stops the Mumble server, disconnects everyone and deletes its channels and settings, then closes the voice port and uninstalls the Mumble server and its Python Ice packages. You can install it again later.')) return;
+  const v = await api('POST', 'api/mumble/remove');
+  renderMumble(v);
+  toast(`${t('Mumble voice removed.')} ${removedNote(v.removed)}`);
+}));
+
 $('#mumble-restart').addEventListener('click', guard(async () => {
   if (!confirm(t('Restart the Mumble server? Connected apps reconnect by themselves within a few seconds.'))) return;
   renderMumble(await api('POST', 'api/mumble/restart'));
@@ -3400,6 +3409,22 @@ $('#xmpp-form').addEventListener('submit', guard(async (e) => {
   renderXMPP(await api('PUT', 'api/xmpp/settings', { enabled: f.enabled.checked, domain: f.domain.value.trim(), port: n('port'), upload_port: n('upload_port'),
     upload_mb: n('upload_mb'), upload_days: n('upload_days'), history_days: n('history_days'), user_rooms: f.user_rooms.checked }));
   toast(f.enabled.checked ? 'XMPP chat settings saved' : 'XMPP chat is off');
+}));
+
+// What became of a removed feature's packages (the "removed" answer).
+function removedNote(removed) {
+  return t({
+    removing: 'Uninstalling its packages and closing its ports…',
+    manual: 'Uninstall its packages yourself if you no longer need them.',
+    update: 'Rerun the installer (or update EdgeTAK) to also uninstall its packages from here.',
+  }[removed] || 'Uninstalling its packages couldn\'t be requested; see EdgeTAK\'s log.');
+}
+
+$('#xmpp-remove').addEventListener('click', guard(async () => {
+  if (!confirm('Remove XMPP chat from this server? EdgeTAK stops Prosody and deletes its rooms, chat history, shared files and settings, then closes the chat ports and uninstalls Prosody. You can install it again later.')) return;
+  const v = await api('POST', 'api/xmpp/remove');
+  renderXMPP(v);
+  toast(`${t('XMPP chat removed.')} ${removedNote(v.removed)}`);
 }));
 
 $('#xmpp-restart').addEventListener('click', guard(async () => {
@@ -5842,7 +5867,7 @@ function renderZeroTier(v) {
       ${v.error ? `<p class="error">${esc(v.error)}</p>` : ''}
       ${v.can_install
         ? `<p class="muted">Installs ZeroTier from its official package repository (checked against ZeroTier's signing key), or connects EdgeTAK to a ZeroTier already installed on this server.</p>
-           <button type="button" class="primary" id="zt-install"${busy ? ' disabled' : ''}>${busy ? 'Installing…' : 'Install ZeroTier'}</button>`
+           ${busy ? '' : '<button type="button" class="primary" id="zt-install">Install ZeroTier</button>'}`
         : `<p class="muted">${esc(v.install_note)}</p>`}`;
   } else {
     const n = v.node;
@@ -5868,7 +5893,8 @@ function renderZeroTier(v) {
       </table></div>
       ${(v.cert_missing || []).length ? `<p class="muted">EdgeTAK's certificate doesn't cover ${v.cert_missing.map(esc).join(', ')} yet; devices connecting there need it. EdgeTAK adds this machine's addresses when it starts.
         <button type="button" class="small" id="zt-restart">Restart EdgeTAK</button></p>` : ''}
-      <p class="muted">Devices on the network connect to this server's ZeroTier address. <em>Use for devices</em> makes the Connect page's packages and QR codes point at it (or open the console there, if this computer is on the network).</p>`;
+      <p class="muted">Devices on the network connect to this server's ZeroTier address. <em>Use for devices</em> makes the Connect page's packages and QR codes point at it (or open the console there, if this computer is on the network).</p>
+      ${v.can_remove ? '<p><button type="button" class="small danger" id="zt-remove">Remove ZeroTier</button></p>' : ''}`;
   }
   // Keep watching while something is changing.
   clearTimeout(ztTimer);
@@ -5885,6 +5911,11 @@ $('#zt-body').addEventListener('click', guard(async (e) => {
   if (e.target.id === 'zt-install') {
     renderZeroTier(await api('POST', 'api/zerotier/install'));
     toast('Installing ZeroTier…');
+    setTimeout(() => loadZeroTier().catch(() => {}), 1500);
+  } else if (e.target.id === 'zt-remove') {
+    if (!confirm('Remove ZeroTier from this server? It leaves every network and ZeroTier is uninstalled. Devices that reach this server through ZeroTier lose their connection, and so does this console if you opened it at a ZeroTier address.')) return;
+    renderZeroTier(await api('POST', 'api/zerotier/remove'));
+    toast('Removing ZeroTier…');
     setTimeout(() => loadZeroTier().catch(() => {}), 1500);
   } else if (e.target.dataset.ztLeave) {
     if (!confirm(`Leave ZeroTier network ${e.target.dataset.ztLeave}? Devices that reach this server through it lose their connection.`)) return;
