@@ -37,6 +37,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/meshrelay"
 	"github.com/brandongotak/EdgeTAK/internal/meshtastic"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
+	"github.com/brandongotak/EdgeTAK/internal/mumble"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/proxyproto"
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
@@ -256,8 +257,9 @@ func (a *App) Start(ctx context.Context) (wait func(), err error) {
 	}
 	ws := &web.Server{
 		Cfg: a.Cfg, Store: a.Store, CA: a.CA, Router: a.Router, Missions: a.Missions, Public: a.Public, History: a.History, CoTLog: a.CoTLog,
-		XMPP: &xmpp.Manager{Dir: filepath.Join(a.DataDir, "xmpp"), Log: a.Log.With("component", "prosody")},
-		LLM:  &llamacpp.Manager{Dir: filepath.Join(a.DataDir, "llm"), Log: a.Log.With("component", "llama.cpp")}, Chat: a.Chat, Audit: a.Audit, Log: a.Log,
+		XMPP:   &xmpp.Manager{Dir: filepath.Join(a.DataDir, "xmpp"), Log: a.Log.With("component", "prosody")},
+		Mumble: &mumble.Manager{Dir: filepath.Join(a.DataDir, "mumble"), Log: a.Log.With("component", "mumble")},
+		LLM:    &llamacpp.Manager{Dir: filepath.Join(a.DataDir, "llm"), Log: a.Log.With("component", "llama.cpp")}, Chat: a.Chat, Audit: a.Audit, Log: a.Log,
 		MeshRelay: &meshrelay.Manager{BinDir: filepath.Join(a.DataDir, "meshrelay-bin"), DataDir: filepath.Join(a.DataDir, "meshrelay"),
 			RecordingDir: filepath.Join(a.DataDir, "meshrelay-recordings"), Log: a.Log.With("component", "meshrelay")},
 		PackageDir: filepath.Join(a.DataDir, "packages"), NodeID: a.nodeID, Version: a.Version, Started: time.Now(),

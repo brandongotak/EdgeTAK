@@ -51,8 +51,9 @@ Guide: [People](#people) · [Data and maps](#data-and-maps) · [Messages](#messa
 - Send chat and data packages to devices, now or on a schedule; the server
   as a direct-message contact; a searchable chat log; CoT history search
   with CSV, KML and ATAK data package export; an XMPP chat server (Prosody)
-  for the TAK Chat plugin; push-to-talk voice for the MeshRelay phone app,
-  linked to TAK (MeshRelay Server, run by EdgeTAK).
+  for the TAK Chat plugin; a Mumble voice server with a channel for each
+  group; push-to-talk voice for the MeshRelay phone app, linked to TAK
+  (MeshRelay Server, run by EdgeTAK).
 - Emergency, lost contact and geofence alerts in the console, and webhooks
   to Discord, Slack, Microsoft Teams, ntfy or any URL.
 
@@ -335,7 +336,7 @@ into the ☰ menu):
 | Dashboard | Dashboard, Health, MEDEVAC |
 | People | Users, Groups, Events, Sign-ups, Certificates |
 | Data | Data Packages, Missions, Reports, Maps, Elevation, Share map, Overlays, Plugins, Video, TerraTAK |
-| Messages | Send, Chat log, CoT history, XMPP chat, MeshRelay |
+| Messages | Send, Chat log, CoT history, XMPP chat, Mumble voice, MeshRelay |
 | Server | Connect, Federation, Settings, Webhooks, Audit log, Simulator |
 | Help | A guide to every page, with search; opening it from a page shows that page's topic |
 
@@ -885,6 +886,26 @@ server's address by default), the chat port (5222) and file port (5281),
 the file size limit and how long files and messages are kept, and shows
 who is online and Prosody's log. In TAK Chat, turn on *Use TAK Server
 Credentials* and *Use TAK Server TrustStore*.
+
+**Mumble voice** (optional, Linux): a Mumble voice server for the Mumla
+app on Android and the Mumble app on computers. **Install the Mumble
+server** on the Mumble voice page installs the system's `mumble-server`
+package and Python's Ice (`python3-zeroc-ice`, `zeroc-ice-slice`) through a
+root helper (Debian 12 and 13, Raspberry Pi OS; Ubuntu 22.04's Python Ice
+doesn't work); EdgeTAK then runs the Mumble server itself, from
+`/var/lib/edgetak/mumble`, with EdgeTAK's server certificate, and a small
+Python program it writes links the two over Mumble's Ice interface on
+localhost. People sign in with their EdgeTAK username and password, or in
+Mumla with a device's EdgeTAK certificate; the same checks apply, revoked
+certificates are refused, disabled users are disconnected, and a server
+password nobody is told keeps everyone else out. Each group gets a channel
+only its members (and admins) can enter; channels follow the groups, and
+group changes apply to people while they're connected. The page sets the
+server name, port (64738, TCP and UDP; the root helper opens it in ufw or
+firewalld while Mumble is on), how many people at once, the voice quality
+and the welcome message, and shows the channels, who is connected and the
+Mumble server's log, with the certificate fingerprint people check when
+the app first asks to trust it.
 
 **MeshRelay** (optional, Linux on 64-bit Intel/AMD or ARM): push-to-talk
 voice for the MeshRelay phone app, with talk groups, text, emergencies and
@@ -1546,6 +1567,7 @@ safe as the server, and somewhere else.
 | 1935 | Video: RTMP (not with `--no-video`) |
 | 8890/udp | Video: SRT (not with `--no-video`) |
 | 8447 | TerraTAK's web app, for administrators (only with TerraTAK) |
+| 64738 | Mumble voice, TCP and UDP (only with Mumble voice) |
 | 8770 | MeshRelay's dashboard and dispatch console (only with MeshRelay) |
 | 5000/udp | MeshRelay: the phones' push-to-talk voice (only with MeshRelay) |
 

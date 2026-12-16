@@ -436,6 +436,7 @@ button.pill.chat-room.direct { border-style: dashed; }
 .cert-settings { margin-bottom: 4px; gap: 10px 24px; }
 #cert-warn-form > label { flex: 0 0 auto; }
 .days-input { width: 72px; }
+.port-input { width: 104px; }
 td.renewal { min-width: 260px; white-space: normal; }
 tr.dim td { opacity: .6; }
 .status-icon { font-weight: 700; }

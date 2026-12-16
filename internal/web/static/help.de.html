@@ -281,6 +281,18 @@
   </ul>
 </article>
 
+<article class="help-topic" id="help-mumble" data-group="Nachrichten" data-tab="mumble" data-title="Mumble-Sprachfunk">
+  <h2>Mumble-Sprachfunk</h2>
+  <p>Ein <strong>Mumble</strong>-Sprachserver für die Benutzer von EdgeTAK: klare Push-to-Talk-Sprache mit geringer Verzögerung, für die App Mumla unter Android und die App Mumble auf Computern. EdgeTAK installiert ihn (unter Debian, Ubuntu und Raspberry Pi OS, mit <strong>Mumble-Server installieren</strong>) und führt ihn mit eigenen Einstellungen aus.</p>
+  <ul>
+    <li>Alle melden sich mit ihrem EdgeTAK-Benutzernamen und -Passwort an. Mumla kann sich auch mit dem EdgeTAK-Zertifikat eines Geräts anmelden (importieren Sie die .p12-Datei des Geräts in Mumla und lassen Sie das Passwort leer). Deaktivierte Benutzer und widerrufene Zertifikate werden abgewiesen, und niemand sonst kommt hinein: Gäste gibt es nicht.</li>
+    <li>Jede Gruppe hat einen Kanal, den nur ihre Mitglieder betreten können; Administratoren können alle betreten. Die Kanäle folgen den Gruppen: Eine neue Gruppe bekommt einen, der Kanal einer gelöschten Gruppe verschwindet, und geänderte Gruppen gelten schon während der Verbindung. Ein deaktivierter Benutzer wird getrennt. Entfernen Sie den Haken bei <strong>Ein Kanal für jede Gruppe</strong>, damit alle an einem Ort sind.</li>
+    <li>Beim ersten Mal fragt die App, ob sie dem Zertifikat des Servers vertrauen soll; die Seite zeigt seinen Fingerabdruck zum Vergleichen.</li>
+    <li>Geräte brauchen den offenen Sprachport (64738, TCP und UDP); der Helfer des Installers öffnet ihn in ufw oder firewalld, solange Mumble an ist. <strong>Jetzt verbunden</strong> zeigt, wer in welchem Kanal ist; das Protokoll des Mumble-Servers steht unten.</li>
+    <li>EdgeTAK meldet die Personen über die Ice-Schnittstelle des Mumble-Servers an, mit dem Ice-Paket von Python. Das von Ubuntu 22.04 funktioniert nicht; die von Debian 12 und 13 und Raspberry Pi OS schon.</li>
+  </ul>
+</article>
+
 <article class="help-topic" id="help-meshrelay" data-group="Nachrichten" data-tab="meshrelay" data-title="MeshRelay">
   <h2>MeshRelay</h2>
   <p>Push-to-Talk-Sprachfunk für die MeshRelay-App auf dem Telefon (Sprechgruppen, Text, Notrufe und eine Leitstellenkonsole im Browser) mit MeshRelay Server, einem Open-Source-Projekt von R3 Systems. EdgeTAK lädt ihn herunter (<strong>MeshRelay herunterladen</strong>, unter Linux), betreibt ihn und verbindet ihn als TAK-Client mit sich selbst, sodass die Leitstelle TAK-Benutzer auf ihrer Karte sieht und GeoChat und Notrufalarme in beide Richtungen gehen.</p>

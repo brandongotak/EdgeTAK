@@ -58,6 +58,7 @@
       <button data-tab="chat" data-section="messages">Chat log</button>
       <button data-tab="cot" data-section="messages">CoT history</button>
       <button data-tab="xmpp" data-section="messages">XMPP chat</button>
+      <button data-tab="mumble" data-section="messages">Mumble voice</button>
       <button data-tab="meshrelay" data-section="messages">MeshRelay</button>
       <button data-tab="connect" data-section="server">Connect</button>
       <button data-tab="federation" data-section="server">Federation</button>
@@ -1696,6 +1697,58 @@
       <div class="card" id="xmpp-log-card" hidden>
         <div class="card-head"><h2>Prosody</h2><span class="muted" id="xmpp-version"></span></div>
         <pre class="notes" id="xmpp-log" data-no-i18n></pre>
+      </div>
+    </section>
+
+    <section id="tab-mumble" class="tab" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Mumble voice</h2><span id="mumble-state"></span></div>
+        <p class="muted">A Mumble voice server for EdgeTAK's users: clear, low-delay voice with push-to-talk, for the Mumla app on Android and the Mumble app on computers. People sign in with their EdgeTAK username and password, and each group has its own channel that only its members can enter (admins can enter them all). EdgeTAK runs the Mumble server and manages it from here.</p>
+        <div id="mumble-install" class="stack" hidden>
+          <p id="mumble-install-text"></p>
+          <div class="inline-form"><button type="button" class="primary" id="mumble-install-btn">Install the Mumble server</button> <span class="muted" id="mumble-install-state"></span></div>
+        </div>
+        <form id="mumble-form" class="stack" hidden>
+          <label class="check"><input type="checkbox" name="enabled"> Run the Mumble voice server</label>
+          <div class="inline-form">
+            <label>Server name <input name="name" maxlength="80" autocomplete="off"></label>
+            <label>Port <input type="number" name="port" min="1" max="65535" class="port-input"></label>
+          </div>
+          <div class="inline-form">
+            <label class="inline-label">Up to <input type="number" name="max_users" min="1" max="1000" class="days-input"> people at once</label>
+            <label class="inline-label">Voice quality up to <input type="number" name="bandwidth_kbps" min="16" max="558" class="days-input"> kbit/s each</label>
+          </div>
+          <label>Welcome message <input name="welcome" maxlength="2000" placeholder="Welcome to the server. Your group's channel is the one you can enter." autocomplete="off"></label>
+          <label class="check"><input type="checkbox" name="group_channels"> A channel for each group, only for its members</label>
+          <div id="mumble-warnings" class="stack"></div>
+          <div class="inline-form"><button class="primary" type="submit">Save</button> <span class="spacer"></span><button type="button" class="small" id="mumble-restart">Restart the Mumble server</button></div>
+        </form>
+      </div>
+      <div class="card" id="mumble-connect-card" hidden>
+        <h2>Connecting</h2>
+        <ol class="stack">
+          <li>Install Mumla on Android (Google Play or F-Droid), or Mumble on a computer (mumble.info).</li>
+          <li>Add a server with the address and port below, and sign in with your EdgeTAK username and password.</li>
+          <li>The app asks whether to trust this server's certificate the first time: check that its fingerprint matches the one below, then accept it.</li>
+        </ol>
+        <dl class="kv" id="mumble-details" data-no-i18n></dl>
+        <p class="muted">Mumla can also sign in with a device's EdgeTAK certificate instead of a password: import the device's .p12 file in Mumla's certificate settings. Open the voice port (TCP and UDP) in any firewall between devices and this server.</p>
+      </div>
+      <div class="card" id="mumble-online-card" hidden>
+        <h2>Channels</h2>
+        <div class="table-wrap"><table id="mumble-channels">
+          <thead><tr><th>Channel</th><th>People</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <h2>Connected now</h2>
+        <div class="table-wrap"><table id="mumble-online">
+          <thead><tr><th>User</th><th>Channel</th><th>App</th><th>Address</th><th>Connected for</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+      <div class="card" id="mumble-log-card" hidden>
+        <div class="card-head"><h2>Mumble server</h2><span class="muted" id="mumble-version"></span></div>
+        <pre class="notes" id="mumble-log" data-no-i18n></pre>
       </div>
     </section>
 

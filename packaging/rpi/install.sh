@@ -65,6 +65,16 @@ XMPP_STATE=/var/lib/edgetak-xmpp
 XMPP_PATH_UNIT=/etc/systemd/system/edgetak-xmpp.path
 XMPP_SVC_UNIT=/etc/systemd/system/edgetak-xmpp.service
 
+# Mumble voice from the admin console: EdgeTAK writes "install <port>",
+# "open <port>" or "close" into $DATA_DIR/mumble/request; the path unit runs
+# the root-owned MUMBLE_HELPER, which installs the system's mumble-server
+# and Python Ice packages and opens the voice port. EdgeTAK runs the Mumble
+# server itself.
+MUMBLE_HELPER=/usr/local/lib/edgetak/edgetak-mumble.sh
+MUMBLE_STATE=/var/lib/edgetak-mumble
+MUMBLE_PATH_UNIT=/etc/systemd/system/edgetak-mumble.path
+MUMBLE_SVC_UNIT=/etc/systemd/system/edgetak-mumble.service
+
 # MeshRelay from the admin console: EdgeTAK downloads and runs MeshRelay
 # itself; it writes "open <phone port> <web port>" into
 # $DATA_DIR/meshrelay-bin/request and the path unit runs the root-owned
@@ -258,6 +268,10 @@ do_uninstall() {
 	systemctl disable --now edgetak-xmpp.path >/dev/null 2>&1 || true
 	rm -f "$XMPP_PATH_UNIT" "$XMPP_SVC_UNIT" "$XMPP_HELPER"
 	rm -rf "$XMPP_STATE" # Prosody itself stays installed (EdgeTAK stopped it)
+	systemctl disable --now edgetak-mumble.path >/dev/null 2>&1 || true
+	[ -f "$MUMBLE_STATE/ports" ] && PORTS="$PORTS $(cat "$MUMBLE_STATE/ports")" # Mumble's, closed below
+	rm -f "$MUMBLE_PATH_UNIT" "$MUMBLE_SVC_UNIT" "$MUMBLE_HELPER"
+	rm -rf "$MUMBLE_STATE" # the Mumble server itself stays installed (EdgeTAK stopped it)
 	systemctl disable --now edgetak-meshrelay.path >/dev/null 2>&1 || true
 	[ -f "$MR_STATE/ports" ] && PORTS="$PORTS $(cat "$MR_STATE/ports")" # MeshRelay's, closed below
 	rm -f "$MR_PATH_UNIT" "$MR_SVC_UNIT" "$MR_HELPER"
@@ -687,6 +701,137 @@ Description=Install Prosody for EdgeTAK XMPP chat (requested from the admin cons
 [Service]
 Type=oneshot
 ExecStart=/bin/sh $XMPP_HELPER
+TimeoutStartSec=15min
+EOF
+}
+
+# write_mumble_helper installs the root-owned helper that installs the
+# Mumble server when the admin console asks for Mumble voice, and opens its
+# port, and the units that run it.
+write_mumble_helper() {
+	mkdir -p "$(dirname "$MUMBLE_HELPER")" "$MUMBLE_STATE"
+	chmod 0755 "$MUMBLE_STATE"
+	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR/mumble"
+	cat >"$MUMBLE_HELPER.tmp" <<'MUMBLEEOF'
+#!/bin/sh
+# EdgeTAK Mumble voice helper, installed by the EdgeTAK installer.
+# edgetak-mumble.service runs it as root when the admin console asks. The
+# only input it takes from EdgeTAK is "install <port>", "open <port>" (a
+# number, which it checks) or "close". It installs the system's
+# mumble-server package and Python's Ice (verified by apt as usual), turns
+# off the system's own Mumble service, since EdgeTAK runs the Mumble server
+# itself with its own configuration, and opens the voice port (TCP and UDP)
+# in ufw or firewalld, closing the one it opened before.
+set -eu
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+REQUEST=__DATA_DIR__/mumble/request
+STATE=/var/lib/edgetak-mumble
+
+status() { # state message
+	printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$STATE/status.tmp"
+	mv -f "$STATE/status.tmp" "$STATE/status"
+	echo "$1: $2"
+}
+fail() { status error "$*"; exit 1; }
+
+ufw=; fwd=
+command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' && ufw=1
+[ -z "$ufw" ] && command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1 && fwd=1
+
+close_ports() {
+	for p in $(cat "$STATE/ports" 2>/dev/null || true); do
+		printf '%s' "$p" | grep -Eq '^[0-9]{1,5}/(udp|tcp)$' || continue
+		if [ -n "$ufw" ]; then ufw delete allow "$p" >/dev/null 2>&1 || true; fi
+		if [ -n "$fwd" ]; then firewall-cmd -q --permanent --remove-port="$p" || true; fi
+	done
+	if [ -n "$fwd" ]; then firewall-cmd -q --reload || true; fi
+	rm -f "$STATE/ports"
+}
+
+open_port() { # port
+	ports="$1/tcp $1/udp"
+	[ "$(cat "$STATE/ports" 2>/dev/null || true)" = "$ports" ] && { msg="port $1 is open"; return 0; }
+	close_ports
+	if [ -n "$ufw" ]; then
+		for p in $ports; do ufw allow "$p" comment "EdgeTAK Mumble" >/dev/null || fail "ufw couldn't open $p"; done
+		msg="opened port $1 in ufw"
+	elif [ -n "$fwd" ]; then
+		for p in $ports; do firewall-cmd -q --permanent --add-port="$p" || fail "firewalld couldn't open $p"; done
+		firewall-cmd -q --reload || true
+		msg="opened port $1 in firewalld"
+	else
+		msg="no active firewall (ufw or firewalld) to open"
+	fi
+	# Remembered so a new port, or uninstalling EdgeTAK, closes it again.
+	echo "$ports" >"$STATE/ports"
+}
+
+mkdir -p "$STATE"
+[ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
+set -- $(head -c 32 "$REQUEST" | tr -d '\r')
+if [ "${1:-}" = close ] && [ $# -eq 1 ]; then
+	close_ports
+	status done "closed the Mumble port"
+	exit 0
+fi
+{ [ "${1:-}" = install ] || [ "${1:-}" = open ]; } && [ $# -eq 2 ] || fail "unknown request"
+printf '%s' "$2" | grep -Eq '^[0-9]{1,5}$' && [ "$2" -ge 1 ] && [ "$2" -le 65535 ] || fail "invalid port"
+
+if [ "$1" = install ]; then
+	pkgs=
+	command -v mumble-server >/dev/null 2>&1 || command -v murmurd >/dev/null 2>&1 || pkgs="mumble-server"
+	python3 -c 'import Ice' >/dev/null 2>&1 || pkgs="$pkgs python3-zeroc-ice"
+	[ -f /usr/share/ice/slice/Ice/SliceChecksumDict.ice ] || [ -f /usr/share/slice/Ice/SliceChecksumDict.ice ] || pkgs="$pkgs zeroc-ice-slice"
+	if [ -n "$pkgs" ]; then
+		command -v apt-get >/dev/null 2>&1 || fail "installing the Mumble server from the console works on Debian, Ubuntu and Raspberry Pi OS"
+		tmp=$(mktemp)
+		trap 'rm -f "$tmp"' EXIT INT TERM
+		status running "downloading the package list"
+		DEBIAN_FRONTEND=noninteractive apt-get update >"$tmp" 2>&1 ||
+			fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
+		status running "installing the Mumble server"
+		# shellcheck disable=SC2086
+		DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs >"$tmp" 2>&1 ||
+			fail "installing$pkgs failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+	fi
+	# EdgeTAK runs its own Mumble server; the system's would hold the port.
+	systemctl disable --now mumble-server >/dev/null 2>&1 || true
+	python3 -I -c 'import Ice' >/dev/null 2>&1 ||
+		fail "the Mumble server is installed, but this system's Python Ice package (python3-zeroc-ice) doesn't work, and EdgeTAK needs it to sign people in (Ubuntu 22.04 has this fault; Debian 12 and 13 and Raspberry Pi OS work)"
+fi
+open_port "$2"
+if [ "$1" = install ]; then
+	status done "the Mumble server is installed; EdgeTAK runs it when Mumble voice is on ($msg)"
+else
+	status done "$msg"
+fi
+MUMBLEEOF
+	sed "s|__DATA_DIR__|$DATA_DIR|" "$MUMBLE_HELPER.tmp" >"$MUMBLE_HELPER.new" && rm -f "$MUMBLE_HELPER.tmp"
+	chmod 0755 "$MUMBLE_HELPER.new"
+	mv -f "$MUMBLE_HELPER.new" "$MUMBLE_HELPER"
+
+	cat >"$MUMBLE_PATH_UNIT" <<EOF
+# Installed by the EdgeTAK installer: runs edgetak-mumble.service when the
+# admin console asks for Mumble voice.
+[Unit]
+Description=Watch for Mumble voice requests from the EdgeTAK admin console
+
+[Path]
+PathChanged=$DATA_DIR/mumble/request
+Unit=edgetak-mumble.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	cat >"$MUMBLE_SVC_UNIT" <<EOF
+# Installed by the EdgeTAK installer. Runs as root: it installs the Mumble
+# server and opens its port.
+[Unit]
+Description=Install the Mumble server for EdgeTAK voice (requested from the admin console)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh $MUMBLE_HELPER
 TimeoutStartSec=15min
 EOF
 }
@@ -1285,6 +1430,7 @@ do_install() {
 	write_updater
 	write_zerotier_helper
 	write_xmpp_helper
+	write_mumble_helper
 	write_meshrelay_helper
 	install_ai_libs
 	write_terratak_helper
@@ -1305,6 +1451,7 @@ do_install() {
 	systemctl enable --now edgetak-update.path >/dev/null 2>&1 || warn "could not enable updates from the console (edgetak-update.path)"
 	systemctl enable --now edgetak-zerotier.path >/dev/null 2>&1 || warn "could not enable installing ZeroTier from the console (edgetak-zerotier.path)"
 	systemctl enable --now edgetak-xmpp.path >/dev/null 2>&1 || warn "could not enable XMPP chat from the console (edgetak-xmpp.path)"
+	systemctl enable --now edgetak-mumble.path >/dev/null 2>&1 || warn "could not enable Mumble voice from the console (edgetak-mumble.path)"
 	systemctl enable --now edgetak-meshrelay.path >/dev/null 2>&1 || warn "could not enable MeshRelay's firewall ports from the console (edgetak-meshrelay.path)"
 	systemctl enable --now edgetak-terratak.path >/dev/null 2>&1 || warn "could not enable TerraTAK from the console (edgetak-terratak.path)"
 	firewall open

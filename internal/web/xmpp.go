@@ -19,7 +19,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/store"
 	"github.com/brandongotak/EdgeTAK/internal/xmpp"
 )
@@ -314,30 +313,14 @@ func (s *Server) xmppCertAuth(w http.ResponseWriter, certPEM, ip string) {
 		s.Log.Info("XMPP chat certificate sign-in refused", "ip", ip, "why", why)
 		http.Error(w, "not authorized", http.StatusUnauthorized)
 	}
-	block, _ := pem.Decode([]byte(certPEM))
-	if block == nil {
-		refuse("no certificate")
+	name, why := s.deviceCertUser(certPEM)
+	if name == "" {
+		refuse(why)
 		return
 	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		refuse("unreadable certificate")
-		return
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(s.CA.Cert)
-	if _, err := cert.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		refuse("not signed by this server's CA: " + err.Error())
-		return
-	}
-	if s.Store.IsRevoked(pki.SerialHex(cert)) {
-		refuse("revoked certificate")
-		return
-	}
-	u, ok := s.Store.User(cert.Subject.CommonName)
-	lp := xmppLocalpart(cert.Subject.CommonName)
-	if !ok || u.Disabled || lp == "" {
-		refuse("no such user, or disabled: " + cert.Subject.CommonName)
+	lp := xmppLocalpart(name)
+	if lp == "" {
+		refuse("the user's name can't be an XMPP name: " + name)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"username": lp})

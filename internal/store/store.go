@@ -201,6 +201,8 @@ type db struct {
 
 	MeshRelay MeshRelaySettings `json:"meshrelay"`
 
+	Mumble MumbleSettings `json:"mumble"`
+
 	VideoRecording RecordingSettings `json:"video_recording"`
 
 	Emergencies []*Emergency `json:"emergencies"` // oldest first, the last maxEmergencies
@@ -497,6 +499,21 @@ type MeshRelaySettings struct {
 	Token    string    `json:"token,omitempty"`    // between EdgeTAK and MeshRelay
 	Account  string    `json:"account,omitempty"`  // the TAK account EdgeTAK made for it
 	Linked   time.Time `json:"linked,omitzero"`    // when EdgeTAK last linked it
+}
+
+// MumbleSettings run the Mumble voice server for EdgeTAK's users. Zero
+// values mean the defaults (see the web package).
+type MumbleSettings struct {
+	Enabled         bool           `json:"enabled"`
+	Port            int            `json:"port,omitempty"`
+	Name            string         `json:"name,omitempty"`    // the top channel
+	Welcome         string         `json:"welcome,omitempty"` // shown on connecting
+	MaxUsers        int            `json:"max_users,omitempty"`
+	BandwidthKbps   int            `json:"bandwidth_kbps,omitempty"` // per user
+	NoGroupChannels bool           `json:"no_group_channels,omitempty"`
+	Secret          string         `json:"secret,omitempty"`     // between EdgeTAK and the link
+	IceSecret       string         `json:"ice_secret,omitempty"` // between the link and Mumble
+	UserIDs         map[string]int `json:"user_ids,omitempty"`   // EdgeTAK user -> Mumble user ID
 }
 
 // XMPPRoom is a chat room made in the console; Groups limits it to those
@@ -1011,6 +1028,32 @@ func (s *Store) UpdateMeshRelay(fn func(*MeshRelaySettings) error) (MeshRelaySet
 	if err := s.save(); err != nil {
 		s.db.MeshRelay = old
 		return MeshRelaySettings{}, err
+	}
+	return x, nil
+}
+
+func (s *Store) Mumble() MumbleSettings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	x := s.db.Mumble
+	x.UserIDs = maps.Clone(x.UserIDs)
+	return x
+}
+
+// UpdateMumble changes the Mumble settings; fn may refuse with an error.
+func (s *Store) UpdateMumble(fn func(*MumbleSettings) error) (MumbleSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x := s.db.Mumble
+	x.UserIDs = maps.Clone(x.UserIDs)
+	if err := fn(&x); err != nil {
+		return MumbleSettings{}, err
+	}
+	old := s.db.Mumble
+	s.db.Mumble = x
+	if err := s.save(); err != nil {
+		s.db.Mumble = old
+		return MumbleSettings{}, err
 	}
 	return x, nil
 }

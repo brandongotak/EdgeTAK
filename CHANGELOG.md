@@ -10,6 +10,32 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.23.0-rc.2 (2026-12-15)
+
+A pre-release. Also in this pre-release: everything in rc.1 below.
+
+**Mumble voice.** Messages → Mumble voice runs a Mumble voice server for
+EdgeTAK's users, for the Mumla app on Android and the Mumble app on
+computers. **Install the Mumble server** installs the system's
+`mumble-server` and Python Ice packages through a new root helper (Debian,
+Ubuntu, Raspberry Pi OS); EdgeTAK then runs the server itself, with its own
+certificate, and links to it over Mumble's Ice interface on localhost.
+- People sign in with their EdgeTAK username and password, or in Mumla with
+  a device's EdgeTAK certificate. Disabled users and revoked certificates
+  are refused, and a server password nobody is told keeps everyone else
+  out: there are no guests.
+- Each group gets a channel only its members, and admins, can enter.
+  Channels follow the groups, group changes apply while people are
+  connected, and disabling a user disconnects them.
+- The page sets the server name, port (64738, TCP and UDP; opened in ufw
+  or firewalld while Mumble is on), the number of people at once, voice
+  quality and the welcome message, and shows the channels, who is
+  connected, the server's log and its certificate fingerprint.
+- Works with Mumble 1.5 (Debian 13) and 1.3 (Debian 12, Raspberry Pi OS).
+  Ubuntu 22.04's Python Ice package is broken, and the page says so.
+
+**Upgrading:** run the installer again to get the Mumble helper.
+
 ## v1.23.0-rc.1 (2026-12-10)
 
 A pre-release.

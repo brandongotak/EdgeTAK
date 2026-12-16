@@ -160,6 +160,7 @@ const loaders = {
   chat: loadChat,
   cot: loadCoT,
   xmpp: loadXMPP,
+  mumble: loadMumble,
   meshrelay: loadMeshRelay,
   federation: loadFederation,
   simulator: loadSim,
@@ -256,6 +257,8 @@ function selectTab(name) {
     pollTimer = setInterval(() => loadMedevac().catch(() => {}), 5000);
   } else if (name === 'xmpp') {
     pollTimer = setInterval(() => api('GET', 'api/xmpp').then(renderXMPP).catch(() => {}), 5000); // who is online
+  } else if (name === 'mumble') {
+    pollTimer = setInterval(() => api('GET', 'api/mumble').then(renderMumble).catch(() => {}), 5000); // who is connected
   } else if (name === 'meshrelay') {
     pollTimer = setInterval(() => api('GET', 'api/meshrelay').then(renderMeshRelay).catch(() => {}), 3000); // download, start, link
   } else if (name === 'simulator') {
@@ -3301,6 +3304,87 @@ function renderXMPP(v) {
   log.textContent = st.log.join('\n') || '—';
   if (atEnd) log.scrollTop = log.scrollHeight;
 }
+
+// ---------- Mumble voice ----------
+
+let mumbleView = null;
+
+async function loadMumble() {
+  renderMumble(await api('GET', 'api/mumble'));
+}
+
+function renderMumble(v) {
+  const first = !mumbleView;
+  mumbleView = v;
+  const st = v.status, set = v.settings, inst = v.install || {};
+  const installing = inst.state === 'running';
+  const ready = st.installed && st.python;
+  $('#mumble-state').innerHTML = !ready ? `<span class="pill">${esc(t('not installed'))}</span>`
+    : st.running && st.linked ? `<span class="pill ok">${esc(t('running'))}</span>` : set.enabled ? `<span class="pill warn">${esc(t('starting'))}</span>` : `<span class="pill">${esc(t('off'))}</span>`;
+  $('#mumble-install').hidden = ready;
+  $('#mumble-install-text').textContent = t(!v.can_install ? v.install_note : st.installed
+    ? 'The Mumble server is installed, but EdgeTAK\'s sign-in link needs Python\'s Ice packages (python3-zeroc-ice and zeroc-ice-slice), which are missing or don\'t work here. Install them from here.'
+    : 'The Mumble server is not installed yet. EdgeTAK installs it from this system\'s packages and then runs it; this takes a minute or two.');
+  $('#mumble-install-btn').hidden = !v.can_install;
+  $('#mumble-install-btn').disabled = installing;
+  $('#mumble-install-state').textContent = inst.message ? `${inst.state === 'error' ? t('Failed:') + ' ' : ''}${inst.message}` : '';
+  $('#mumble-install-state').className = inst.state === 'error' ? 'error' : 'muted';
+  $('#mumble-form').hidden = $('#mumble-connect-card').hidden = !ready;
+  $('#mumble-online-card').hidden = $('#mumble-log-card').hidden = !ready || !set.enabled;
+
+  const f = $('#mumble-form');
+  if (first || !f.contains(document.activeElement)) {
+    f.enabled.checked = set.enabled;
+    for (const k of ['name', 'port', 'max_users', 'bandwidth_kbps', 'welcome']) f[k].value = set[k];
+    f.group_channels.checked = set.group_channels;
+  }
+  const warn = [];
+  if (!v.public_host) warn.push(t('Set EdgeTAK\'s public address (Settings) so people know where to connect.'));
+  if (st.last_exit) warn.push(`${t('The Mumble server stopped unexpectedly; see its log below.')} (${st.last_exit})`);
+  if (set.enabled && st.running && !st.linked) warn.push(t('EdgeTAK isn\'t linked to the Mumble server yet, so nobody can sign in; see the log below.'));
+  $('#mumble-warnings').innerHTML = warn.map((w) => `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">●</span> <span>${esc(w)}</span></div>`).join('');
+  $('#mumble-restart').hidden = !st.running;
+
+  $('#mumble-details').innerHTML = `<dt>${esc(t('Address'))}</dt><dd>${esc(v.host)}</dd><dt>${esc(t('Port'))}</dt><dd>${set.port}</dd>
+    <dt>${esc(t('Username'))}</dt><dd>${esc(t('the EdgeTAK username'))}</dd><dt>${esc(t('Password'))}</dt><dd>${esc(t('the EdgeTAK password'))}</dd>
+    ${v.link ? `<dt>${esc(t('Link'))}</dt><dd class="mono"><a href="${esc(v.link)}">${esc(v.link)}</a></dd>` : ''}
+    ${v.cert_sha256 ? `<dt>${esc(t('Certificate fingerprint (SHA-256)'))}</dt><dd class="mono" style="word-break:break-all">${esc(v.cert_sha256.match(/.{2}/g).join(':'))}</dd>` : ''}`;
+
+  const top = st.channels.find((c) => c.parent < 0);
+  $('#mumble-channels tbody').innerHTML = st.channels.map((c) => `<tr>
+    <td data-no-i18n>${c.parent < 0 ? `<strong>${esc(set.name)}</strong>` : esc(c.name)}</td><td>${c.users || ''}</td></tr>`).join('')
+    || emptyRow(2, t('No channels yet'));
+  $('#mumble-online tbody').innerHTML = st.users.map((u) => `<tr>
+    <td data-no-i18n><strong>${esc(u.name)}</strong>${u.muted ? ` <span class="pill">${esc(t('muted'))}</span>` : ''}${u.deaf ? ` <span class="pill">${esc(t('deafened'))}</span>` : ''}</td>
+    <td data-no-i18n>${esc(top && u.channel === top.name ? set.name : u.channel)}</td>
+    <td data-no-i18n>${esc([u.client, u.os].filter(Boolean).join(' · '))}</td><td class="mono">${esc(u.address)}</td>
+    <td>${esc(duration(u.online))}</td></tr>`).join('') || emptyRow(5, t('Nobody is connected'));
+  $('#mumble-version').textContent = st.running ? `Mumble ${st.version || ''}${st.restarts ? ` · ${t('restarted')} ${st.restarts}×` : ''}` : '';
+  const log = $('#mumble-log');
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = st.log.join('\n') || '—';
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+$('#mumble-install-btn').addEventListener('click', guard(async () => {
+  renderMumble(await api('POST', 'api/mumble/install'));
+  toast('Installing the Mumble server…');
+}));
+
+$('#mumble-form').addEventListener('submit', guard(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const n = (k) => Number(f[k].value) || 0;
+  renderMumble(await api('PUT', 'api/mumble/settings', { enabled: f.enabled.checked, name: f.name.value.trim(), port: n('port'),
+    max_users: n('max_users'), bandwidth_kbps: n('bandwidth_kbps'), welcome: f.welcome.value.trim(), group_channels: f.group_channels.checked }));
+  toast(f.enabled.checked ? 'Mumble voice settings saved' : 'Mumble voice is off');
+}));
+
+$('#mumble-restart').addEventListener('click', guard(async () => {
+  if (!confirm(t('Restart the Mumble server? Connected apps reconnect by themselves within a few seconds.'))) return;
+  renderMumble(await api('POST', 'api/mumble/restart'));
+  toast('Mumble server restarted');
+}));
 
 $('#xmpp-install-btn').addEventListener('click', guard(async () => {
   renderXMPP(await api('POST', 'api/xmpp/install'));

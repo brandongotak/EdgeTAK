@@ -37,6 +37,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/meshrelay"
 	"github.com/brandongotak/EdgeTAK/internal/meshtastic"
 	"github.com/brandongotak/EdgeTAK/internal/mission"
+	"github.com/brandongotak/EdgeTAK/internal/mumble"
 	"github.com/brandongotak/EdgeTAK/internal/pki"
 	"github.com/brandongotak/EdgeTAK/internal/publiccert"
 	"github.com/brandongotak/EdgeTAK/internal/router"
@@ -57,6 +58,7 @@ type Server struct {
 	History    *history.Recorder
 	CoTLog     *eventlog.Log
 	XMPP       *xmpp.Manager      // Prosody, for XMPP chat
+	Mumble     *mumble.Manager    // the Mumble voice server
 	LLM        *llamacpp.Manager  // llama.cpp, for a local AI model
 	MeshRelay  *meshrelay.Manager // MeshRelay, push-to-talk voice
 	Chat       *chatlog.Log
@@ -118,6 +120,7 @@ type Server struct {
 
 	history       sendHistory // admin "send to devices" log
 	xmpp          xmppState
+	mumble        mumbleState
 	mr            mrState
 	elevOnce      sync.Once
 	elev          *elevation.Store
@@ -203,6 +206,7 @@ func (s *Server) Handler(tlsListener bool) http.Handler {
 	s.cotLogRoutes(mux)
 	s.metricsRoutes(mux)
 	s.xmppRoutes(mux)
+	s.mumbleRoutes(mux)
 	s.mrRoutes(mux)
 	s.shareRoutes(mux)
 	s.elevationRoutes(mux)
