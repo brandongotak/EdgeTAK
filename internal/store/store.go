@@ -68,7 +68,22 @@ type User struct {
 	// Until is when the user's membership in a group ends, set for this
 	// member alone (Member.Until); the expiry job removes it then.
 	Until map[string]time.Time `json:"until,omitempty"`
+
+	// LastWeb is the user's last sign-in to the console or account page;
+	// LastDevice their last device connection or enrollment.
+	LastWeb    Seen `json:"last_web,omitzero"`
+	LastDevice Seen `json:"last_device,omitzero"`
 }
+
+// Seen is when, and from which address, a user was last seen.
+type Seen struct {
+	At time.Time `json:"at"`
+	IP string    `json:"ip,omitempty"`
+}
+
+// seenEvery limits how often a repeat sighting from the same address is
+// written to disk.
+const seenEvery = 15 * time.Minute
 
 // syncJoined records when new memberships started and forgets ended ones.
 func (u *User) syncJoined(now time.Time) {
@@ -1874,6 +1889,27 @@ func (s *Store) ExpireMemberships(now time.Time) ([]Expired, error) {
 
 // SetMemberUntil sets when username's membership in group ends (zero:
 // only the group's membership length, if any, ends it).
+// NoteSeen records that username signed in on the web (device false) or
+// connected a device (device true) from ip at at. Repeats from the same
+// address within 15 minutes aren't written.
+func (s *Store) NoteSeen(username string, device bool, ip string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.db.Users[username]
+	if !ok {
+		return
+	}
+	last := &u.LastWeb
+	if device {
+		last = &u.LastDevice
+	}
+	if last.IP == ip && at.Sub(last.At) >= 0 && at.Sub(last.At) < seenEvery {
+		return
+	}
+	*last = Seen{At: at.UTC(), IP: ip}
+	s.save()
+}
+
 func (s *Store) SetMemberUntil(username, group string, until time.Time) (*User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1988,6 +2024,9 @@ func (s *Store) DeleteUser(name string) error {
 		if c.CommonName == name {
 			c.Revoked = true
 		}
+	}
+	for _, p := range s.db.DeviceProfiles {
+		p.Users = slices.DeleteFunc(p.Users, func(u string) bool { return u == name })
 	}
 	return s.save()
 }
@@ -2220,12 +2259,15 @@ func (s *Store) UpdateEmergency(id string, fn func(e *Emergency)) (Emergency, er
 // ---- device profiles ----
 
 // DeviceProfile is a set of settings and files sent to the TAK clients of
-// users in its groups (everyone when Groups is empty): when a device enrolls,
-// when it connects, or on demand. Files live in <data>/profiles/<id>/.
+// users in its groups, of the users it names, and to the devices it names
+// (everyone when all three are empty): when a device enrolls, when it
+// connects, or on demand. Files live in <data>/profiles/<id>/.
 type DeviceProfile struct {
 	ID           string        `json:"id"`
 	Name         string        `json:"name"`
 	Groups       []string      `json:"groups"`
+	Users        []string      `json:"users,omitempty"`   // usernames
+	Devices      []string      `json:"devices,omitempty"` // device UIDs (ATAK's clientUid)
 	Active       bool          `json:"active"`
 	OnEnrollment bool          `json:"on_enrollment"`
 	OnConnect    bool          `json:"on_connect"`
@@ -2256,6 +2298,8 @@ type ProfileFile struct {
 func cloneProfile(p *DeviceProfile) DeviceProfile {
 	c := *p
 	c.Groups = slices.Clone(p.Groups)
+	c.Users = slices.Clone(p.Users)
+	c.Devices = slices.Clone(p.Devices)
 	c.Prefs = slices.Clone(p.Prefs)
 	c.Files = slices.Clone(p.Files)
 	return c

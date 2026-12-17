@@ -177,23 +177,25 @@ func (s *Server) disconnectClient(w http.ResponseWriter, r *http.Request, id *id
 var usernameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
 
 type userView struct {
-	Username   string    `json:"username"`
-	Groups     []string  `json:"groups"`     // both directions
-	GroupsIn   []string  `json:"groups_in"`  // receive only
-	GroupsOut  []string  `json:"groups_out"` // send only
-	Inactive   []string  `json:"inactive"`   // channels the user switched off ("group:IN")
-	Admin      bool      `json:"admin"`
-	Viewer     bool      `json:"viewer"` // a read-only administrator
-	Created    time.Time `json:"created"`
-	Online     int       `json:"online"`
-	TwoFactor  bool      `json:"two_factor"`
-	Source     string    `json:"source,omitempty"`            // "ldap" for directory users
-	Missing    bool      `json:"directory_missing,omitempty"` // not found at the last directory sync
-	Disabled   bool      `json:"disabled,omitempty"`
-	DisabledBy string    `json:"disabled_by,omitempty"`
-	DisabledAt time.Time `json:"disabled_at,omitzero"`
-	Event      string    `json:"event,omitempty"`     // the event's name, for event accounts
-	EventEnds  time.Time `json:"event_ends,omitzero"` // when the account is erased
+	Username   string     `json:"username"`
+	Groups     []string   `json:"groups"`     // both directions
+	GroupsIn   []string   `json:"groups_in"`  // receive only
+	GroupsOut  []string   `json:"groups_out"` // send only
+	Inactive   []string   `json:"inactive"`   // channels the user switched off ("group:IN")
+	Admin      bool       `json:"admin"`
+	Viewer     bool       `json:"viewer"` // a read-only administrator
+	Created    time.Time  `json:"created"`
+	Online     int        `json:"online"`
+	TwoFactor  bool       `json:"two_factor"`
+	Source     string     `json:"source,omitempty"`            // "ldap" for directory users
+	Missing    bool       `json:"directory_missing,omitempty"` // not found at the last directory sync
+	Disabled   bool       `json:"disabled,omitempty"`
+	DisabledBy string     `json:"disabled_by,omitempty"`
+	DisabledAt time.Time  `json:"disabled_at,omitzero"`
+	Event      string     `json:"event,omitempty"`      // the event's name, for event accounts
+	EventEnds  time.Time  `json:"event_ends,omitzero"`  // when the account is erased
+	LastWeb    store.Seen `json:"last_web,omitzero"`    // last console / account page sign-in
+	LastDevice store.Seen `json:"last_device,omitzero"` // last device connection or enrollment
 }
 
 func newUserView(u *store.User, online int) userView {
@@ -203,7 +205,7 @@ func newUserView(u *store.User, online int) userView {
 		}
 		return l
 	}
-	return userView{u.Username, nn(u.Groups), nn(u.GroupsIn), nn(u.GroupsOut), nn(u.Inactive), u.Admin, u.Viewer && !u.Admin, u.Created, online, u.TwoFactor(), u.Source, u.DirectoryOff, u.Disabled, u.DisabledBy, u.DisabledAt, "", time.Time{}}
+	return userView{u.Username, nn(u.Groups), nn(u.GroupsIn), nn(u.GroupsOut), nn(u.Inactive), u.Admin, u.Viewer && !u.Admin, u.Created, online, u.TwoFactor(), u.Source, u.DirectoryOff, u.Disabled, u.DisabledBy, u.DisabledAt, "", time.Time{}, u.LastWeb, u.LastDevice}
 }
 
 // applyUserGroups pushes a user's current memberships to their live connections.

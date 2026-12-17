@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -208,8 +209,122 @@ func (s *Server) federationRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	}))
+	mux.HandleFunc("POST /admin/api/federation/probe", s.admin(s.probeFederate))
 	mux.HandleFunc("POST /admin/api/federation/tak/token", s.admin(s.takToken))
 	mux.HandleFunc("POST /admin/api/federation/tak/trust", s.admin(s.takTrust))
+}
+
+// probeResult is what the connect wizard learns about a server: which
+// federation and web ports answer, and the CA its ports present.
+type probeResult struct {
+	Addresses []string                `json:"addresses,omitempty"`
+	DNSError  string                  `json:"dns_error,omitempty"`
+	Ports     []probePort             `json:"ports"`
+	CA        *federation.FetchResult `json:"ca,omitempty"`
+	CAError   string                  `json:"ca_error,omitempty"`
+}
+
+type probePort struct {
+	Port  int    `json:"port"`
+	Open  bool   `json:"open"`
+	Error string `json:"error,omitempty"`
+}
+
+// probeFederate checks a server before connecting to it: its address,
+// the federation ports (9001 certificate, 9002 token) and the TAK Server
+// web port (8446), and the CA it presents on the open ones.
+func (s *Server) probeFederate(w http.ResponseWriter, r *http.Request, _ *identity) {
+	var req struct {
+		Address string `json:"address"`
+		Ports   []int  `json:"ports"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	addr := strings.TrimSpace(req.Address)
+	if addr == "" || strings.ContainsAny(addr, "/?#@ ") || strings.Contains(addr, "://") {
+		jsonError(w, http.StatusBadRequest, "enter the server's address, such as tak.example.com or 203.0.113.10")
+		return
+	}
+	var ports []int
+	for _, p := range append(slices.Clone(req.Ports), 9001, 9002, 8446) {
+		if p > 0 && p < 65536 && !slices.Contains(ports, p) && len(ports) < 6 {
+			ports = append(ports, p)
+		}
+	}
+	res := probeResult{Ports: make([]probePort, len(ports))}
+	if s.FederationDial == nil { // a test's in-memory network has no DNS
+		if ip := net.ParseIP(addr); ip == nil {
+			addrs, err := net.DefaultResolver.LookupHost(r.Context(), addr)
+			if err != nil {
+				res.DNSError = shortNetErr(err)
+				writeJSON(w, http.StatusOK, res)
+				return
+			}
+			res.Addresses = addrs
+		}
+	}
+	dial := s.dialer()
+	done := make(chan struct{})
+	for i, p := range ports {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			res.Ports[i] = probePort{Port: p}
+			c, err := dial(net.JoinHostPort(addr, strconv.Itoa(p)))
+			if err != nil {
+				res.Ports[i].Error = shortNetErr(err)
+				return
+			}
+			c.Close()
+			res.Ports[i].Open = true
+		}()
+	}
+	for range ports {
+		<-done
+	}
+	var open []int
+	for _, p := range res.Ports {
+		if p.Open {
+			open = append(open, p.Port)
+		}
+	}
+	if len(open) > 0 {
+		// Federation ports first: the server names come from the first.
+		web := func(p int) bool { return p == 8446 || p == 443 }
+		slices.SortStableFunc(open, func(a, b int) int {
+			switch {
+			case web(a) == web(b):
+				return 0
+			case web(a):
+				return 1
+			}
+			return -1
+		})
+		ca, err := federation.FetchCAs(dial, addr, open)
+		if err != nil {
+			res.CAError = err.Error()
+		} else {
+			res.CA = ca
+		}
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// shortNetErr says why a connection failed in a few words.
+func shortNetErr(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "no such host"):
+		return "the name doesn't resolve (no such host)"
+	case strings.Contains(msg, "refused"):
+		return "connection refused: nothing is listening, or a firewall rejects it"
+	case strings.Contains(msg, "timeout"), strings.Contains(msg, "i/o timeout"), strings.Contains(msg, "did not properly respond"):
+		return "no answer: a firewall drops it, or the server is down"
+	case strings.Contains(msg, "unreachable"):
+		return "network unreachable"
+	}
+	return msg
 }
 
 func (s *Server) dialer() func(string) (net.Conn, error) {

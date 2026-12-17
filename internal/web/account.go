@@ -163,6 +163,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.account.limiter.refund(ip)
+	s.Store.NoteSeen(u.Username, false, ip, time.Now())
 	ttl := accountTTL
 	if req.Remember {
 		ttl = rememberTTL

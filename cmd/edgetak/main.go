@@ -18,6 +18,7 @@ import (
 	"github.com/brandongotak/EdgeTAK/internal/app"
 	"github.com/brandongotak/EdgeTAK/internal/backup"
 	"github.com/brandongotak/EdgeTAK/internal/config"
+	"github.com/brandongotak/EdgeTAK/internal/doctor"
 	"github.com/brandongotak/EdgeTAK/internal/store"
 )
 
@@ -48,6 +49,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	backupTo := flag.String("backup", "", "write a backup of the data and configuration to `file` (.tar.gz), then exit")
 	restoreFrom := flag.String("restore", "", "restore a backup `file` made by -backup or the console, then exit; stop EdgeTAK first")
+	setupCheck := flag.Bool("check", false, "check this installation (ports, firewall, public address, certificate, clock, disk space) and print what to fix; exits 1 if something failed")
 	healthCheck := flag.Bool("healthcheck", false, "exit 0 if the running EdgeTAK answers on its enrollment port (container health check)")
 	flag.Parse()
 	// -enable-letsencrypt= (no email) still counts: Let's Encrypt no longer
@@ -90,6 +92,25 @@ func main() {
 		}
 		fmt.Println("restored the backup of", m.ServerName, "from", m.Created.Local().Format("2006-01-02 15:04")+";",
 			"the previous data is in", filepath.Join(*dataDir, ".pre-restore"))
+		return
+	}
+	if *setupCheck {
+		// Before a staged backup restore is applied: the check usually runs
+		// as root and must not write the service's files.
+		cfg, err := config.Load(*cfgPath)
+		if err != nil {
+			fatal(err)
+		}
+		if err := applyEnv(&cfg, *dataDir); err != nil {
+			fatal(err)
+		}
+		ck := &doctor.Checker{Cfg: cfg, DataDir: *dataDir}
+		rs := ck.Run(context.Background())
+		fmt.Println("EdgeTAK setup check")
+		doctor.Print(os.Stdout, rs)
+		if doctor.Failed(rs) {
+			os.Exit(1)
+		}
 		return
 	}
 	if applied, err := backup.ApplyPending(*dataDir, *cfgPath); err != nil {

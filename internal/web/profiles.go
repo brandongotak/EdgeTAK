@@ -23,7 +23,8 @@ import (
 )
 
 // Device profiles, as on the official server: settings and files that reach
-// the TAK clients of users in a profile's groups. ATAK downloads them as a
+// the TAK clients of users in a profile's groups, of the users it names, or
+// the devices it names. ATAK downloads them as a
 // mission package (auto-imported: .pref files change settings, APKs offer a
 // plugin install, map source XML adds map sources) when it enrolls
 // (/Marti/api/tls/profile/enrollment), when it connects
@@ -36,6 +37,7 @@ var (
 	prefClasses = map[string]string{"string": "java.lang.String", "boolean": "java.lang.Boolean", "integer": "java.lang.Integer",
 		"long": "java.lang.Long", "float": "java.lang.Float"}
 	prefKeyRE       = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
+	deviceUIDRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$`)
 	profileFileRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,127}$`)
 	errProfileInput = errors.New("invalid profile")
 )
@@ -49,16 +51,24 @@ func (s *Server) profileFilePath(id, name string) (string, error) {
 	return filepath.Join(s.profilesDir(), id, name), nil
 }
 
-// profileApplies reports whether p goes to id's devices: active, and id is
-// in one of its groups (receive side), or it has no groups (everyone).
-func (s *Server) profileApplies(p store.DeviceProfile, id *identity) bool {
+// profileAimed reports whether p has no targets: it goes to everyone.
+func profileAimed(p store.DeviceProfile) bool {
+	return len(p.Groups) > 0 || len(p.Users) > 0 || len(p.Devices) > 0
+}
+
+// profileApplies reports whether p goes to id's device clientUID ("" when
+// unknown): p is active, and id is in one of its groups (receive side), is
+// one of its users, or the device is one of its devices; or p has none of
+// those (everyone).
+func (s *Server) profileApplies(p store.DeviceProfile, id *identity, clientUID string) bool {
 	if !p.Active || id == nil || id.Anonymous {
 		return false
 	}
-	if len(p.Groups) == 0 {
+	if !profileAimed(p) {
 		return true
 	}
-	return slices.ContainsFunc(p.Groups, func(g string) bool { return slices.Contains(id.Groups, g) })
+	return slices.ContainsFunc(p.Groups, func(g string) bool { return slices.Contains(id.Groups, g) }) ||
+		slices.Contains(p.Users, id.Username) || (clientUID != "" && slices.Contains(p.Devices, clientUID))
 }
 
 // prefFileName is the name of the .pref file holding a profile's settings.
@@ -80,23 +90,32 @@ func profilePrefs(p store.DeviceProfile) []byte {
 }
 
 // profileEntry is one file of a profile package: in memory, or on disk.
+// from says what put it there, for the preview.
 type profileEntry struct {
 	name string
 	data []byte
 	path string
+	from string
 }
 
 func (s *Server) profileEntries(p store.DeviceProfile) []profileEntry {
 	var out []profileEntry
 	if len(p.Prefs) > 0 {
-		out = append(out, profileEntry{name: prefFileName(p), data: profilePrefs(p)})
+		out = append(out, profileEntry{name: prefFileName(p), data: profilePrefs(p), from: p.Name})
 	}
 	for _, f := range p.Files {
 		if path, err := s.profileFilePath(p.ID, f.Name); err == nil {
-			out = append(out, profileEntry{name: f.Name, path: path})
+			out = append(out, profileEntry{name: f.Name, path: path, from: p.Name})
 		}
 	}
 	return out
+}
+
+func fromAll(entries []profileEntry, from string) []profileEntry {
+	for i := range entries {
+		entries[i].from = from
+	}
+	return entries
 }
 
 // writeProfilePackage streams a mission package of entries, laid out as
@@ -154,10 +173,6 @@ func (s *Server) deviceProfile(kind string) handlerFunc {
 		if h, _, err := net.SplitHostPort(r.Host); err == nil {
 			host = h
 		}
-		entries := []profileEntry{{name: "enable-channels.pref", data: prefsXML(channelPrefEntries(host))}}
-		if prefs := s.updateServerPrefs(host); prefs != "" {
-			entries = append(entries, profileEntry{name: "update-server.pref", data: prefsXML(prefs)})
-		}
 		// The connection profile only carries what changed since the device
 		// last synced (syncSecago seconds ago; -1 or absent = everything).
 		var since time.Time
@@ -166,26 +181,10 @@ func (s *Server) deviceProfile(kind string) handlerFunc {
 				since = time.Now().Add(-time.Duration(secs) * time.Second)
 			}
 		}
-		if prefs := s.elevationPrefs(since); prefs != "" {
-			entries = append(entries, profileEntry{name: "elevation.pref", data: prefsXML(prefs)})
-		}
-		entries = append(entries, s.mapSourceEntries(host, since)...)
-		entries = append(entries, s.terratakEntries(host, since)...)
-		entries = append(entries, s.customMapSourceEntries(append(slices.Clone(id.Groups), id.OutGroups...), since)...)
-		var sent []string
-		for _, p := range s.Store.DeviceProfiles() {
-			wanted := p.OnConnect
-			if kind == "Enrollment" {
-				wanted = p.OnEnrollment
-			}
-			if !wanted || !s.profileApplies(p, id) || (!since.IsZero() && !p.Updated.After(since)) {
-				continue
-			}
-			entries = append(entries, s.profileEntries(p)...)
-			sent = append(sent, p.Name)
-		}
+		clientUID := r.URL.Query().Get("clientUid")
+		entries, sent := s.deviceProfileEntries(kind, host, id, clientUID, since)
 		if len(sent) > 0 {
-			s.Log.Info("device profiles sent", "kind", strings.ToLower(kind), "user", id.Username, "client", r.URL.Query().Get("clientUid"), "profiles", sent)
+			s.Log.Info("device profiles sent", "kind", strings.ToLower(kind), "user", id.Username, "client", clientUID, "profiles", sent)
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", "attachment; filename=profile.zip")
@@ -195,25 +194,57 @@ func (s *Server) deviceProfile(kind string) handlerFunc {
 	}
 }
 
+// deviceProfileEntries is what a device gets when it enrolls (kind
+// "Enrollment") or connects ("Connection", only what changed after since),
+// reaching the server at host; sent names the profiles in it.
+func (s *Server) deviceProfileEntries(kind, host string, id *identity, clientUID string, since time.Time) (entries []profileEntry, sent []string) {
+	entries = []profileEntry{{name: "enable-channels.pref", data: prefsXML(channelPrefEntries(host)), from: "Channels"}}
+	if prefs := s.updateServerPrefs(host); prefs != "" {
+		entries = append(entries, profileEntry{name: "update-server.pref", data: prefsXML(prefs), from: "Plugin update server"})
+	}
+	if prefs := s.elevationPrefs(since); prefs != "" {
+		entries = append(entries, profileEntry{name: "elevation.pref", data: prefsXML(prefs), from: "Elevation"})
+	}
+	entries = append(entries, fromAll(s.mapSourceEntries(host, since), "Offline maps")...)
+	entries = append(entries, fromAll(s.terratakEntries(host, since), "TerraTAK")...)
+	entries = append(entries, fromAll(s.customMapSourceEntries(append(slices.Clone(id.Groups), id.OutGroups...), since), "Map sources")...)
+	for _, p := range s.Store.DeviceProfiles() {
+		wanted := p.OnConnect
+		if kind == "Enrollment" {
+			wanted = p.OnEnrollment
+		}
+		if !wanted || !s.profileApplies(p, id, clientUID) || (!since.IsZero() && !p.Updated.After(since)) {
+			continue
+		}
+		entries = append(entries, s.profileEntries(p)...)
+		sent = append(sent, p.Name)
+	}
+	return entries, sent
+}
+
 // ---- admin ----
 
 type profileView struct {
 	store.DeviceProfile
-	Users     int `json:"users"`     // accounts it applies to
-	Connected int `json:"connected"` // their devices connected now
+	Reach     int `json:"reach"`     // accounts it applies to, all their devices
+	Connected int `json:"connected"` // devices it applies to connected now
 }
 
+// profileTargets counts the accounts p applies to whatever their device,
+// and lists the connected devices it applies to.
 func (s *Server) profileTargets(p store.DeviceProfile) (users int, clients []*router.Client) {
+	p.Active = true // who it reaches when on (Send now refuses one that's off)
 	ids := map[string]*identity{}
 	for _, u := range s.Store.Users() {
 		id := s.fromUser(u)
-		if s.profileApplies(p, id) {
+		ids[u.Username] = id
+		if s.profileApplies(p, id, "") {
 			users++
-			ids[u.Username] = id
 		}
 	}
 	for _, c := range s.Router.Clients() {
-		if ids[c.Username] != nil {
+		uid, _ := c.Identity()
+		if id := ids[c.Username]; id != nil && s.profileApplies(p, id, uid) {
 			clients = append(clients, c)
 		}
 	}
@@ -224,7 +255,7 @@ func (s *Server) profileViews() []profileView {
 	out := []profileView{}
 	for _, p := range s.Store.DeviceProfiles() {
 		users, clients := s.profileTargets(p)
-		out = append(out, profileView{DeviceProfile: p, Users: users, Connected: len(clients)})
+		out = append(out, profileView{DeviceProfile: p, Reach: users, Connected: len(clients)})
 	}
 	return out
 }
@@ -333,12 +364,15 @@ func (s *Server) profileRoutes(mux *http.ServeMux) {
 		writeProfilePackage(w, "ProfileMissionPackage-"+p.ID, p.Name, s.profileEntries(p))
 	}))
 	mux.HandleFunc("POST /admin/api/profiles/{id}/send", s.admin(s.sendProfile))
+	s.profileToolRoutes(mux)
 }
 
 func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request, id *identity) {
 	var req struct {
 		Name         string              `json:"name"`
 		Groups       []string            `json:"groups"`
+		Users        []string            `json:"users"`
+		Devices      []string            `json:"devices"`
 		Active       bool                `json:"active"`
 		OnEnrollment bool                `json:"on_enrollment"`
 		OnConnect    bool                `json:"on_connect"`
@@ -358,8 +392,14 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request, id *identit
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	users, devices, err := s.profileAudience(req.Users, req.Devices)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	set := func(p *store.DeviceProfile) error {
 		p.Name, p.Groups, p.Active, p.OnEnrollment, p.OnConnect, p.Prefs = req.Name, cleanGroups(req.Groups), req.Active, req.OnEnrollment, req.OnConnect, prefs
+		p.Users, p.Devices = users, devices
 		return nil
 	}
 	var p store.DeviceProfile
@@ -377,8 +417,37 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request, id *identit
 			return
 		}
 	}
-	s.Log.Info("device profile saved", "admin", id.Username, "profile", p.Name, "groups", p.Groups, "active", p.Active, "settings", len(p.Prefs))
+	s.Log.Info("device profile saved", "admin", id.Username, "profile", p.Name, "groups", p.Groups, "users", p.Users, "devices", p.Devices, "active", p.Active, "settings", len(p.Prefs))
 	writeJSON(w, http.StatusOK, p)
+}
+
+// profileAudience checks a profile's users (they must exist) and devices.
+func (s *Server) profileAudience(users, devices []string) ([]string, []string, error) {
+	var us, ds []string
+	for _, u := range users {
+		u = strings.TrimSpace(u)
+		if u == "" || slices.Contains(us, u) {
+			continue
+		}
+		if _, ok := s.Store.User(u); !ok {
+			return nil, nil, fmt.Errorf("there is no user %s", u)
+		}
+		us = append(us, u)
+	}
+	for _, d := range devices {
+		d = strings.TrimSpace(d)
+		if d == "" || slices.Contains(ds, d) {
+			continue
+		}
+		if !deviceUIDRE.MatchString(d) {
+			return nil, nil, fmt.Errorf("%q isn't a device UID (such as ANDROID-0123456789abcdef)", d)
+		}
+		ds = append(ds, d)
+	}
+	if len(us) > 1000 || len(ds) > 1000 {
+		return nil, nil, errors.New("a profile can name up to 1000 users and 1000 devices: use a group")
+	}
+	return us, ds, nil
 }
 
 func (s *Server) addProfileFile(w http.ResponseWriter, r *http.Request, id *identity) {

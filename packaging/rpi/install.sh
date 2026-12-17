@@ -245,14 +245,14 @@ firewall() { # firewall open|close
 			p=$(portspec "$p")
 			if [ "$1" = open ]; then ufw allow "$p" comment EdgeTAK >/dev/null; else ufw delete allow "$p" >/dev/null 2>&1 || true; fi
 		done
-		say "ufw: ${1}ed ports $PORTS"
+		say "ufw: ${1%e}ed ports $PORTS"
 	elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
 		for p in $PORTS; do
 			p=$(portspec "$p")
 			if [ "$1" = open ]; then firewall-cmd -q --permanent --add-port="$p"; else firewall-cmd -q --permanent --remove-port="$p" || true; fi
 		done
 		firewall-cmd -q --reload
-		say "firewalld: ${1}ed ports $PORTS"
+		say "firewalld: ${1%e}ed ports $PORTS"
 	fi
 }
 
@@ -428,56 +428,86 @@ TimeoutStartSec=20min
 EOF
 }
 
-# write_zerotier_helper installs the root-owned ZeroTier helper and the
-# units that run it when the admin console asks for ZeroTier.
-write_zerotier_helper() {
-	mkdir -p "$(dirname "$ZT_HELPER")" "$ZT_STATE"
-	chmod 0755 "$ZT_STATE"
-	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR/zerotier"
-	cat >"$ZT_HELPER.tmp" <<'ZTEOF'
-#!/bin/sh
-# EdgeTAK ZeroTier helper, installed by the EdgeTAK installer.
-# edgetak-zerotier.service runs it as root when the admin console asks for
-# ZeroTier. The only input it takes from EdgeTAK is the word "install" or
-# "remove" (which uninstalls zerotier-one). It
-# installs zerotier-one from ZeroTier's apt repository, which apt verifies
-# with ZeroTier's release signing key pinned below (fingerprint
-# 74A5 E9C4 58E1 A431 F1DA 57A7 1657 1988 23E5 2A61), and gives EdgeTAK a
-# copy of the ZeroTier service's API token. No script is downloaded and run.
-set -eu
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-REQUEST=/var/lib/edgetak/zerotier/request
-TOKEN=/var/lib/edgetak/zerotier/authtoken
-STATE=/var/lib/edgetak-zerotier
-KEYRING=/usr/share/keyrings/zerotier-edgetak.asc
-LIST=/etc/apt/sources.list.d/zerotier.list
-ZT_TOKEN=/var/lib/zerotier-one/authtoken.secret
+# pkg_lib prints the package functions the root helpers share; they work
+# with apt (Debian, Ubuntu, Raspberry Pi OS) and dnf or yum (RHEL, Rocky,
+# AlmaLinux, Fedora).
+pkg_lib() {
+	cat <<'PKGEOF'
 
-status() { # state message
-	printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$STATE/status.tmp"
-	mv -f "$STATE/status.tmp" "$STATE/status"
-	echo "$1: $2"
+# pm prints the package manager: apt, dnf or yum (nothing if none).
+pm() {
+	if command -v apt-get >/dev/null 2>&1; then echo apt
+	elif command -v dnf >/dev/null 2>&1; then echo dnf
+	elif command -v yum >/dev/null 2>&1; then echo yum
+	fi
 }
-fail() { status error "$*"; exit 1; }
 
-# remove_pkgs purges those of the given packages that are installed, except
-# any whose removal would take other software with it (apt removes what
-# depends on a package): those are kept and listed in $kept.
+# os_id prints this system's ID from /etc/os-release (debian, rocky, ...).
+os_id() { (. /etc/os-release 2>/dev/null && echo "${ID:-}"); }
+
+pkg_installed() { # package
+	case "$(pm)" in
+	apt) dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | grep -qx installed ;;
+	dnf | yum) rpm -q "$1" >/dev/null 2>&1 ;;
+	*) return 1 ;;
+	esac
+}
+
+# pkg_install installs packages, writing the package manager's output to
+# $tmp; on failure it ends the request with the error.
+pkg_install() { # package...
+	case "$(pm)" in
+	apt)
+		status running "downloading the package list"
+		DEBIAN_FRONTEND=noninteractive apt-get update >"$tmp" 2>&1 ||
+			fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
+		status running "installing $*"
+		DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y "$@" >"$tmp" 2>&1 ||
+			fail "installing $* failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+		;;
+	dnf | yum)
+		status running "installing $*"
+		"$(pm)" install -y "$@" >"$tmp" 2>&1 ||
+			fail "installing $* failed: $(grep -iE 'error|no match|nothing provides' "$tmp" | tail -n1 | cut -c1-200)"
+		;;
+	*) fail "this system has no apt-get, dnf or yum" ;;
+	esac
+}
+
+# pkg_extra prints the installed packages that removing $1 would also
+# remove (those depending on it), other than the rest of the arguments.
+pkg_extra() { # package other...
+	p=$1
+	case "$(pm)" in
+	apt) apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' ;;
+	dnf) dnf -q repoquery --installed --whatrequires "$p" --qf '%{name}\n' 2>/dev/null ;;
+	yum) rpm -q --whatrequires "$p" --qf '%{NAME}\n' 2>/dev/null | grep -v '^no package' ;;
+	esac | while read -r q; do
+		[ -n "$q" ] && [ "$q" != "$p" ] || continue
+		case " $* " in *" $q "*) ;; *) echo "$q" ;; esac
+	done
+}
+
+# remove_pkgs uninstalls those of the given packages that are installed,
+# except any whose removal would take other software with it (the package
+# manager removes what depends on a package): those are kept and listed in
+# $kept.
 remove_pkgs() {
 	gone=; kept=
-	command -v apt-get >/dev/null 2>&1 || return 0
+	[ -n "$(pm)" ] || return 0
 	rtmp=$(mktemp)
 	for p in "$@"; do
-		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
-		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
-			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
-		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
+		pkg_installed "$p" || continue
+		if [ -n "$(pkg_extra "$p" "$@")" ]; then kept="$kept $p"; continue; fi
+		case "$(pm)" in
 		# Waits for another install (or the system's updates) to finish.
-		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
-			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
+		apt) DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1 ;;
+		*) "$(pm)" remove -y "$p" >"$rtmp" 2>&1 ;;
+		esac || {
+			why=$(grep -iE 'e:|error' "$rtmp" | tail -n1 | cut -c1-200)
 			rm -f "$rtmp"
 			fail "removing $p failed: $why"
-		fi
+		}
 		gone="$gone $p"
 	done
 	rm -f "$rtmp"
@@ -492,6 +522,62 @@ removed_msg() {
 	else
 		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
 	fi
+}
+PKGEOF
+}
+
+# write_zerotier_helper installs the root-owned ZeroTier helper and the
+# units that run it when the admin console asks for ZeroTier.
+write_zerotier_helper() {
+	mkdir -p "$(dirname "$ZT_HELPER")" "$ZT_STATE"
+	chmod 0755 "$ZT_STATE"
+	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR/zerotier"
+	cat >"$ZT_HELPER.tmp" <<'ZTEOF'
+#!/bin/sh
+# EdgeTAK ZeroTier helper, installed by the EdgeTAK installer.
+# edgetak-zerotier.service runs it as root when the admin console asks for
+# ZeroTier. The only input it takes from EdgeTAK is the word "install" or
+# "remove" (which uninstalls zerotier-one). It
+# installs zerotier-one from ZeroTier's apt or RPM repository, which apt or
+# dnf verifies with ZeroTier's release signing key pinned below (fingerprint
+# 74A5 E9C4 58E1 A431 F1DA 57A7 1657 1988 23E5 2A61), and gives EdgeTAK a
+# copy of the ZeroTier service's API token. No script is downloaded and run.
+set -eu
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+REQUEST=/var/lib/edgetak/zerotier/request
+TOKEN=/var/lib/edgetak/zerotier/authtoken
+STATE=/var/lib/edgetak-zerotier
+KEYRING=/usr/share/keyrings/zerotier-edgetak.asc
+LIST=/etc/apt/sources.list.d/zerotier.list
+RPMKEY=/etc/pki/rpm-gpg/RPM-GPG-KEY-zerotier-edgetak
+REPO=/etc/yum.repos.d/zerotier-edgetak.repo
+ZT_TOKEN=/var/lib/zerotier-one/authtoken.secret
+
+status() { # state message
+	printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$STATE/status.tmp"
+	mv -f "$STATE/status.tmp" "$STATE/status"
+	echo "$1: $2"
+}
+fail() { status error "$*"; exit 1; }
+
+ZTEOF
+	pkg_lib >>"$ZT_HELPER.tmp"
+	cat >>"$ZT_HELPER.tmp" <<'ZTEOF'
+
+# rpmrepo picks ZeroTier's RPM repository for this system: RHEL, Rocky,
+# AlmaLinux and the like 8 and 9 (el/N), Fedora (fc/N).
+rpmrepo() {
+	[ -r /etc/os-release ] || return 1
+	. /etc/os-release
+	major=${VERSION_ID:-0}
+	major=${major%%.*}
+	case " ${ID:-} ${ID_LIKE:-} " in
+	*" fedora "*) [ "${ID:-}" = fedora ] && { echo "fc/$major"; return 0; } ;;
+	esac
+	case " ${ID:-} ${ID_LIKE:-} " in
+	*" rhel "*|*" centos "*|*" fedora "*) case "$major" in 8|9) echo "el/$major" ;; *) return 1 ;; esac ;;
+	*) return 1 ;;
+	esac
 }
 
 # codename picks ZeroTier's repository for this system (as ZeroTier's own
@@ -538,6 +624,7 @@ if [ "$req" = remove ]; then
 	rm -f "$TOKEN"
 	# EdgeTAK's package source for it, if nothing kept the package.
 	if [ -z "$kept" ] && grep -qs zerotier-edgetak "$LIST"; then rm -f "$LIST" "$KEYRING"; fi
+	if [ -z "$kept" ] && [ -f "$REPO" ]; then rm -f "$REPO" "$RPMKEY"; fi
 	status done "$(removed_msg ZeroTier)"
 	exit 0
 fi
@@ -546,11 +633,15 @@ fi
 if [ -x /usr/sbin/zerotier-one ] || command -v zerotier-one >/dev/null 2>&1; then
 	status running "ZeroTier is already installed; connecting EdgeTAK to it"
 else
-	command -v apt-get >/dev/null 2>&1 || fail "installing ZeroTier from the console works on Debian, Ubuntu and Raspberry Pi OS; install it yourself (zerotier.com/download), then click Install again"
-	cn=$(codename) || fail "this system's version isn't one ZeroTier publishes packages for; install it yourself (zerotier.com/download), then click Install again"
+	case "$(pm)" in
+	apt) cn=$(codename) ;;
+	dnf | yum) cn=$(rpmrepo) ;;
+	*) fail "installing ZeroTier from the console works on Debian, Ubuntu, Raspberry Pi OS, RHEL, Rocky, AlmaLinux and Fedora; install it yourself (zerotier.com/download), then click Install again" ;;
+	esac || fail "this system's version isn't one ZeroTier publishes packages for; install it yourself (zerotier.com/download), then click Install again"
 	tmp=$(mktemp)
 	trap 'rm -f "$tmp"' EXIT INT TERM
-	cat >"$KEYRING.tmp" <<'ZTKEY'
+	key=$STATE/zerotier-key.tmp
+	cat >"$key" <<'ZTKEY'
 -----BEGIN PGP PUBLIC KEY BLOCK-----
 Comment: GPGTools - https://gpgtools.org
 
@@ -604,15 +695,36 @@ Awqahjkq87yxOYYTnJmr2OZtQuFboymfMhNqj3G2DYmZ/ZIXXPgwHx0fnd3R0Q==
 =JgAv
 -----END PGP PUBLIC KEY BLOCK-----
 ZTKEY
-	chmod 0644 "$KEYRING.tmp"
-	mv -f "$KEYRING.tmp" "$KEYRING"
-	echo "deb [signed-by=$KEYRING] http://download.zerotier.com/debian/$cn $cn main" >"$LIST"
-	status running "downloading ZeroTier ($cn)"
-	apt-get update -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >"$tmp" 2>&1 ||
-		fail "the ZeroTier package list couldn't be downloaded or verified: $(tail -n1 "$tmp" | cut -c1-200)"
-	status running "installing ZeroTier"
-	DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y zerotier-one >"$tmp" 2>&1 ||
-		fail "installing zerotier-one failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+	chmod 0644 "$key"
+	if [ "$(pm)" = apt ]; then
+		mkdir -p "$(dirname "$KEYRING")"
+		mv -f "$key" "$KEYRING"
+		echo "deb [signed-by=$KEYRING] http://download.zerotier.com/debian/$cn $cn main" >"$LIST"
+		status running "downloading ZeroTier ($cn)"
+		apt-get update -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >"$tmp" 2>&1 ||
+			fail "the ZeroTier package list couldn't be downloaded or verified: $(tail -n1 "$tmp" | cut -c1-200)"
+		status running "installing ZeroTier"
+		DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y zerotier-one >"$tmp" 2>&1 ||
+			fail "installing zerotier-one failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+	else
+		mkdir -p "$(dirname "$RPMKEY")"
+		mv -f "$key" "$RPMKEY"
+		# dnf checks the repository's metadata and every package against
+		# the pinned key.
+		cat >"$REPO" <<RPMREPO
+# zerotier-edgetak: added by EdgeTAK's ZeroTier helper
+[zerotier-edgetak]
+name=ZeroTier ($cn)
+baseurl=http://download.zerotier.com/redhat/$cn
+enabled=1
+gpgcheck=1
+repo_gpgcheck=0
+gpgkey=file://$RPMKEY
+RPMREPO
+		status running "installing ZeroTier ($cn)"
+		"$(pm)" install -y zerotier-one >"$tmp" 2>&1 ||
+			fail "installing zerotier-one failed: $(grep -iE 'error|signature|no match' "$tmp" | tail -n1 | cut -c1-200)"
+	fi
 fi
 systemctl enable --now zerotier-one >/dev/null 2>&1 || true
 copy_token
@@ -653,9 +765,14 @@ EOF
 # install_ai_libs adds the OpenMP library llama.cpp needs for the console's
 # "Local model on this server" (small; a failure is only a warning).
 install_ai_libs() {
-	command -v apt-get >/dev/null 2>&1 || return 0
 	case "$(uname -m)" in x86_64 | aarch64) ;; *) return 0 ;; esac
 	ldconfig -p 2>/dev/null | grep -q 'libgomp\.so\.1' && return 0
+	if ! command -v apt-get >/dev/null 2>&1; then
+		command -v dnf >/dev/null 2>&1 || return 0
+		say "Installing libgomp (for a local AI model)"
+		dnf install -y libgomp >/dev/null 2>&1 || warn "couldn't install libgomp; a local AI model needs it (sudo dnf install libgomp)"
+		return 0
+	fi
 	say "Installing libgomp1 (for a local AI model)"
 	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgomp1 >/dev/null 2>&1 ||
 		{ DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1 &&
@@ -675,7 +792,8 @@ write_xmpp_helper() {
 # edgetak-xmpp.service runs it as root when the admin console asks for XMPP
 # chat. The only input it takes from EdgeTAK is the word "install" or
 # "remove" (which closes the ports and uninstalls prosody). It
-# installs the system's prosody package (verified by apt as usual), turns
+# installs the system's prosody package (verified by apt or dnf as usual;
+# on RHEL-family systems from EPEL, which it turns on), turns
 # off the system's own Prosody service, since EdgeTAK runs Prosody itself
 # with its own configuration, and opens the chat ports in the firewall.
 set -eu
@@ -691,39 +809,9 @@ status() { # state message
 }
 fail() { status error "$*"; exit 1; }
 
-# remove_pkgs purges those of the given packages that are installed, except
-# any whose removal would take other software with it (apt removes what
-# depends on a package): those are kept and listed in $kept.
-remove_pkgs() {
-	gone=; kept=
-	command -v apt-get >/dev/null 2>&1 || return 0
-	rtmp=$(mktemp)
-	for p in "$@"; do
-		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
-		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
-			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
-		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
-		# Waits for another install (or the system's updates) to finish.
-		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
-			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
-			rm -f "$rtmp"
-			fail "removing $p failed: $why"
-		fi
-		gone="$gone $p"
-	done
-	rm -f "$rtmp"
-}
-
-# removed_msg what: the status message after remove_pkgs.
-removed_msg() {
-	if [ -n "$kept" ]; then
-		echo "$1 was removed from EdgeTAK; kept the package(s)$kept, which other software on this system needs"
-	elif [ -n "$gone" ]; then
-		echo "$1 was removed (uninstalled$gone)"
-	else
-		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
-	fi
-}
+XMPPEOF
+	pkg_lib >>"$XMPP_HELPER.tmp"
+	cat >>"$XMPP_HELPER.tmp" <<'XMPPEOF'
 
 open_ports() {
 	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
@@ -759,15 +847,17 @@ fi
 if command -v prosody >/dev/null 2>&1; then
 	status running "Prosody is already installed"
 else
-	command -v apt-get >/dev/null 2>&1 || fail "installing Prosody from the console works on Debian, Ubuntu and Raspberry Pi OS; install it yourself (prosody.im/download)"
+	[ -n "$(pm)" ] || fail "installing Prosody from the console works on Debian, Ubuntu, Raspberry Pi OS, RHEL, Rocky, AlmaLinux and Fedora; install it yourself (prosody.im/download)"
 	tmp=$(mktemp)
 	trap 'rm -f "$tmp"' EXIT INT TERM
-	status running "downloading the package list"
-	DEBIAN_FRONTEND=noninteractive apt-get update >"$tmp" 2>&1 ||
-		fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
-	status running "installing Prosody"
-	DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y prosody >"$tmp" 2>&1 ||
-		fail "installing prosody failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+	# RHEL and its rebuilds have Prosody in EPEL (Fedora in its own repository).
+	if [ "$(pm)" != apt ] && [ "$(os_id)" != fedora ] && ! pkg_installed epel-release; then
+		[ "$(os_id)" = rhel ] && fail "Prosody comes from EPEL: turn it on (docs.fedoraproject.org/en-US/epel), then click Install again"
+		status running "turning on EPEL (Extra Packages for Enterprise Linux)"
+		"$(pm)" install -y epel-release >"$tmp" 2>&1 ||
+			fail "turning on EPEL failed: $(grep -iE 'error|no match' "$tmp" | tail -n1 | cut -c1-200)"
+	fi
+	pkg_install prosody
 fi
 # EdgeTAK runs its own Prosody; the system's would hold the same ports.
 systemctl disable --now prosody >/dev/null 2>&1 || true
@@ -832,39 +922,9 @@ status() { # state message
 }
 fail() { status error "$*"; exit 1; }
 
-# remove_pkgs purges those of the given packages that are installed, except
-# any whose removal would take other software with it (apt removes what
-# depends on a package): those are kept and listed in $kept.
-remove_pkgs() {
-	gone=; kept=
-	command -v apt-get >/dev/null 2>&1 || return 0
-	rtmp=$(mktemp)
-	for p in "$@"; do
-		dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null | grep -qx installed || continue
-		extra=$(apt-get -s -o DPkg::Lock::Timeout=300 purge "$p" 2>/dev/null | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | sed 's/:.*//' |
-			while read -r q; do case " $* " in *" $q "*) ;; *) echo "$q" ;; esac; done)
-		if [ -n "$extra" ]; then kept="$kept $p"; continue; fi
-		# Waits for another install (or the system's updates) to finish.
-		if ! DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 purge -y "$p" >"$rtmp" 2>&1; then
-			why=$(grep -i 'e:' "$rtmp" | tail -n1 | cut -c1-200)
-			rm -f "$rtmp"
-			fail "removing $p failed: $why"
-		fi
-		gone="$gone $p"
-	done
-	rm -f "$rtmp"
-}
-
-# removed_msg what: the status message after remove_pkgs.
-removed_msg() {
-	if [ -n "$kept" ]; then
-		echo "$1 was removed from EdgeTAK; kept the package(s)$kept, which other software on this system needs"
-	elif [ -n "$gone" ]; then
-		echo "$1 was removed (uninstalled$gone)"
-	else
-		echo "$1 was removed from EdgeTAK; it wasn't installed as a package"
-	fi
-}
+MUMBLEEOF
+	pkg_lib >>"$MUMBLE_HELPER.tmp"
+	cat >>"$MUMBLE_HELPER.tmp" <<'MUMBLEEOF'
 
 ufw=; fwd=
 command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' && ufw=1
@@ -923,16 +983,11 @@ if [ "$1" = install ]; then
 	python3 -c 'import Ice' >/dev/null 2>&1 || pkgs="$pkgs python3-zeroc-ice"
 	[ -f /usr/share/ice/slice/Ice/SliceChecksumDict.ice ] || [ -f /usr/share/slice/Ice/SliceChecksumDict.ice ] || pkgs="$pkgs zeroc-ice-slice"
 	if [ -n "$pkgs" ]; then
-		command -v apt-get >/dev/null 2>&1 || fail "installing the Mumble server from the console works on Debian, Ubuntu and Raspberry Pi OS"
+		[ "$(pm)" = apt ] || fail "installing the Mumble server from the console works on Debian, Ubuntu and Raspberry Pi OS (RHEL-family systems have no package of Python's Ice, which EdgeTAK needs to sign people in)"
 		tmp=$(mktemp)
 		trap 'rm -f "$tmp"' EXIT INT TERM
-		status running "downloading the package list"
-		DEBIAN_FRONTEND=noninteractive apt-get update >"$tmp" 2>&1 ||
-			fail "the package list couldn't be downloaded: $(tail -n1 "$tmp" | cut -c1-200)"
-		status running "installing the Mumble server"
 		# shellcheck disable=SC2086
-		DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y $pkgs >"$tmp" 2>&1 ||
-			fail "installing$pkgs failed: $(grep -i 'e:' "$tmp" | tail -n1 | cut -c1-200)"
+		pkg_install $pkgs
 	fi
 	# EdgeTAK runs its own Mumble server; the system's would hold the port.
 	systemctl disable --now mumble-server >/dev/null 2>&1 || true
@@ -1615,9 +1670,11 @@ do_install() {
 		sleep 0.5
 	done
 
-	if command -v timedatectl >/dev/null 2>&1 && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ]; then
-		warn "the system clock is not NTP-synchronized. Raspberry Pis have no battery-backed"
-		warn "clock; a wrong date makes TLS certificates appear invalid to clients."
+	# Ports, firewall, public address, certificate, clock and disk space.
+	echo
+	if ! "$BIN_PATH" -data "$DATA_DIR" -check; then
+		warn "the setup check found problems (see above); rerun it after fixing them:"
+		warn "  sudo $BIN_PATH -data $DATA_DIR -check"
 	fi
 
 	host=$(grep -o '"public_host": "[^"]*"' "$DATA_DIR/edgetak.json" | cut -d'"' -f4)
@@ -1682,6 +1739,7 @@ EOF
 EOF
 	fi
 	cat <<EOF
+  Setup check     sudo $BIN_PATH -data $DATA_DIR -check
   Logs            journalctl -u edgetak -f
   Restart         sudo systemctl restart edgetak
   Config          $DATA_DIR/edgetak.json  (restart after editing)

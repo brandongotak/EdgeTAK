@@ -1091,6 +1091,17 @@ var debPackage = map[string]string{
 	"libcurl.so.4":   "libcurl4",
 }
 
+// rpmPackage is the same for RHEL, Rocky, AlmaLinux and Fedora.
+var rpmPackage = map[string]string{
+	"libgomp.so.1":   "libgomp",
+	"libssl.so.3":    "openssl-libs",
+	"libcrypto.so.3": "openssl-libs",
+	"libstdc++.so.6": "libstdc++",
+	"libgcc_s.so.1":  "libgcc",
+	"libvulkan.so.1": "vulkan-loader",
+	"libcurl.so.4":   "libcurl",
+}
+
 // explain turns llama-server's output into what to do about it.
 func (m *Manager) explain(out string) string {
 	low := strings.ToLower(out)
@@ -1106,7 +1117,7 @@ func (m *Manager) explain(out string) string {
 	case missingLib.MatchString(out):
 		lib := missingLib.FindStringSubmatch(out)[1]
 		if pkg, ok := debPackage[lib]; ok {
-			return fmt.Sprintf("llama.cpp needs the %s library, which isn't installed. Install it (on Debian or Raspberry Pi OS: sudo apt install %s), then press Try again.", lib, pkg)
+			return fmt.Sprintf("llama.cpp needs the %s library, which isn't installed. Install it (on Debian or Raspberry Pi OS: sudo apt install %s; on RHEL, Rocky or AlmaLinux: sudo dnf install %s), then press Try again.", lib, pkg, rpmPackage[lib])
 		}
 		return fmt.Sprintf("llama.cpp needs the %s library, which isn't installed. Install it, then press Try again.", lib)
 	case strings.Contains(low, "illegal instruction"):

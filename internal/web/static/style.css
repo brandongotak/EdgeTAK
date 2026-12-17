@@ -225,6 +225,7 @@ td.wrap-actions > * { margin: 2px 0 2px 4px; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); margin-right: 4px; white-space: nowrap; }
 .pill.ok { color: var(--accent); border-color: currentColor; }
 .pill.bad { color: var(--danger); border-color: currentColor; }
+.seen { font-size: 12px; white-space: nowrap; margin-top: 2px; }
 .pill.warn { color: var(--warn); border-color: currentColor; }
 .team-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; border: 1px solid #0006; }
 
@@ -358,6 +359,10 @@ dd.fp, td.fp, div.fp { word-break: break-all; font-size: 12px; }
 .profile-dialog { width: min(720px, calc(100vw - 24px)); }
 .profile-prefs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .pref-row { display: grid; grid-template-columns: 2fr 1.2fr 2fr auto; gap: 6px; align-items: center; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.tag-list .pill { font-size: 13px; padding: 2px 4px 2px 10px; }
+.link-button { background: none; border: 0; padding: 0 4px; color: inherit; cursor: pointer; font: inherit; }
+.preview-settings { max-height: 240px; overflow: auto; font-size: 12px; padding: 4px 0; }
 .profile-file { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 @media (max-width: 700px) { .pref-row { grid-template-columns: 1fr 1fr; } }
 /* Emergency alerts: a banner above every tab, and a pulsing map marker. */
@@ -661,3 +666,42 @@ body.read-only .vis-matrix td { cursor: default; }
 .vis-group legend { font-weight: 600; padding: 0 4px; }
 .vis-notes { margin: 0; padding-left: 18px; color: var(--muted); }
 #vis-edit-dialog { max-width: 560px; }
+
+/* Federation connection map */
+.fed-map svg { width: 100%; max-width: 760px; height: auto; display: block; margin: 0 auto; }
+.fed-node rect { fill: var(--panel-2); stroke: var(--line); stroke-width: 1.5; }
+.fed-node.self rect { stroke: var(--text); stroke-width: 2; }
+.fed-node[data-node] { cursor: pointer; }
+.fed-node[data-node]:hover rect, .fed-node[data-node]:focus rect { stroke: var(--text); }
+.fed-node:focus { outline: none; }
+.fed-node.ok rect { stroke: var(--accent); }
+.fed-node.warn rect { stroke: var(--warn); }
+.fed-node.bad rect { stroke: var(--danger); }
+.fed-node.off rect, .fed-node.pending rect { stroke-dasharray: 4 3; }
+.fed-node-name { fill: var(--text); font-weight: 600; font-size: 13px; }
+.fed-node-sub { fill: var(--muted); font-size: 11px; }
+.fed-link { stroke: var(--muted); stroke-width: 2; }
+.fed-link.ok { stroke: var(--accent); }
+.fed-link.warn { stroke: var(--warn); stroke-dasharray: 6 4; }
+.fed-link.bad { stroke: var(--danger); stroke-dasharray: 2 4; }
+.fed-link.off, .fed-link.pending { stroke-dasharray: 3 5; }
+.fed-arrow path { fill: var(--muted); }
+.fed-arrow.ok path { fill: var(--accent); }
+.fed-arrow.warn path { fill: var(--warn); }
+.fed-arrow.bad path { fill: var(--danger); }
+.fed-link-label, .fed-link-count { font-size: 11px; fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.fed-link-count { fill: var(--muted); }
+.fed-item.flash { animation: fed-flash 1.6s ease-out; }
+@keyframes fed-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+
+/* Connect wizard */
+.wiz-steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 4px; counter-reset: wiz; }
+.wiz-steps li { counter-increment: wiz; font-size: 12px; color: var(--muted); padding: 2px 10px 2px 4px; border-radius: 999px; border: 1px solid var(--line); }
+.wiz-steps li::before { content: counter(wiz); display: inline-block; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--panel-2); margin-right: 6px; }
+.wiz-steps li.current { color: var(--text); border-color: var(--accent); }
+.wiz-steps li.current::before { background: var(--accent); color: var(--accent-ink); }
+.wiz-steps li.done::before { content: "✔"; color: var(--accent); }
+.wiz-choice { align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); margin: 4px 0; }
+.wiz-choice:has(input:checked) { border-color: var(--accent); }
+.wiz-choice input { margin-top: 3px; }
+.wiz-probe { display: grid; gap: 4px; margin: 4px 0 8px; }

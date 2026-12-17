@@ -81,6 +81,8 @@
     <li><strong>QR</strong> makes a QR code that connects their phone (see <a data-help="connect">Connecting devices</a>). <strong>Package</strong> downloads a connection package; <strong>Issue .p12</strong> a certificate for clients set up by hand.</li>
     <li><strong>Print a QR sheet…</strong> (above the list) prints a labelled QR card for each chosen user or a whole group.</li>
   </ul>
+  <h3>Last seen</h3>
+  <p>Under <em>Online</em> or <em>offline</em>, each user shows their last device connection or enrollment (<em>Device</em>) and their last sign-in to the console or account page (<em>Web sign-in</em>): how long ago, and the address it came from. Hover it for the exact time. An address you don't expect can mean someone else has the password or certificate.</p>
   <h3>Read-only administrators</h3>
   <p>A read-only administrator signs in to the admin console and sees everything in it, with a <em>Read-only</em> mark next to their name, but can't change anything: saving, deleting, sending and starting are refused. They also can't download backups (they hold the server's keys) or make connection packages, which issue certificates. They can still ping devices on the Network page and set up two-factor login for their own account. Their own devices are an ordinary user's, in their groups. Use it for watch officers, trainers and anyone who needs to see the server without running it.</p>
   <h3>Also on this page</h3>
@@ -110,10 +112,13 @@
   <p><strong>Changing it:</strong> click an empty square to let that row see that column, or a dot to stop it; in a person's lists, <em>Stop</em>, <em>Make two-way</em> and, under <em>Don't see each other at all</em>, <em>Let … see them</em> do the same. EdgeTAK offers the ways to do it (who receives or sends to which group) and, because groups are shared, lists every other link the change would make or break before you <em>Apply</em>. Directory and event accounts, the anonymous devices and locked groups can't be changed here, and the bridges are changed in their own settings.</p>
   <p><strong>When a member leaves:</strong> the ⏱ on a member in the Groups table sets the day they leave that group, for example a visitor until Friday. They are removed at the end of that day and it is recorded in the audit log; <em>No end date</em> takes it off. A group's own membership length still applies if it comes first, and the ⏱ shows whichever end comes first.</p>
   <h3>Device profiles</h3>
-  <p>Settings and files sent to the devices of a group's members (or every user): ATAK settings (key, type and value), <code>.pref</code> files, plugin APKs, map sources and overlays.</p>
+  <p>Settings and files sent to devices: ATAK settings (key, type and value), <code>.pref</code> files, plugin APKs, map sources and overlays.</p>
   <ul>
+    <li><strong>Who gets one:</strong> the members of its groups, the users it names (on any of their devices) and the devices it names by UID (whoever signs in on them). With none of these, every user gets it.</li>
     <li>Devices get them when they set up, and each time they connect if the profile changed.</li>
     <li><strong>Send now</strong> reaches devices that are already connected. <strong>Download</strong> shows exactly what devices receive.</li>
+    <li><strong>Preview a device</strong> lists everything one user's device receives when it enrolls or first connects, from every source (Data Sync channels, the plugin update server, elevation, map sources and the profiles meant for it), with each file's settings.</li>
+    <li><strong>Export</strong> saves a profile and its files as a zip. <strong>Import</strong> adds it on another EdgeTAK, turned off so you can check it first; groups and users that server doesn't have are left out.</li>
   </ul>
 </article>
 
@@ -297,7 +302,7 @@
 
 <article class="help-topic" id="help-xmpp" data-group="Messages" data-tab="xmpp" data-title="XMPP chat">
   <h2>XMPP chat</h2>
-  <p>An XMPP chat server for the <strong>TAK Chat</strong> plugin and other XMPP apps: one-to-one and group chat with photos and files, kept on the server. EdgeTAK installs Prosody (on Debian, Ubuntu and Raspberry Pi OS, with <strong>Install Prosody</strong>) and runs it with its own settings.</p>
+  <p>An XMPP chat server for the <strong>TAK Chat</strong> plugin and other XMPP apps: one-to-one and group chat with photos and files, kept on the server. EdgeTAK installs Prosody (on Debian, Ubuntu, Raspberry Pi OS, Fedora, and RHEL, Rocky and AlmaLinux from EPEL, with <strong>Install Prosody</strong>) and runs it with its own settings.</p>
   <ul>
     <li>People sign in with their EdgeTAK username (in lower case) and password; with Use TAK Server Credentials, TAK Chat uses the ones the phone keeps for EdgeTAK. A phone set up from a quick-connect QR code keeps that code instead, and signs in with it until you delete the code from the QR code list. Other XMPP apps can also sign in with the device's EdgeTAK certificate. Disabled users and revoked certificates are refused. People see the members of their groups as contacts.</li>
     <li>In TAK Chat, turn on <strong>Use TAK Server Credentials</strong> and <strong>Use TAK Server TrustStore</strong>, and enter the server domain shown on the page.</li>
@@ -368,14 +373,20 @@
 <article class="help-topic" id="help-federation" data-group="Server" data-tab="federation" data-title="Federation">
   <h2>Federation</h2>
   <p>Link this server with a TAK Server or another EdgeTAK, so devices on both see each other's positions, markers and chat, and get each other's data packages.</p>
-  <h3>Connect to a TAK Server</h3>
+  <h3>Connections</h3>
+  <p>The diagram shows this server in the middle and each federate around it. Arrows point from the server that connects to the one it connects to; colour and label give the state (connected, connecting, disconnected, disabled, waiting for approval), with messages in (↓) and out (↑). Click a server to jump to its details, or to approve one that is waiting.</p>
+  <h3>Connect to a server</h3>
+  <p><strong>Connect to a server</strong> walks you through it:</p>
   <ol>
-    <li><strong>Connect to a server</strong>, enter its address and choose how to sign in: a certificate (port 9001; the TAK Server must trust EdgeTAK's CA, which <em>Make the TAK Server trust EdgeTAK</em> does with its admin login) or a federation token (port 9002).</li>
-    <li><strong>Its CA:</strong> <em>Get it from the server</em>, check the fingerprint with its admin, and trust it.</li>
-    <li>Save. The list shows the connection's state and message counts.</li>
+    <li><strong>Server:</strong> a TAK Server, another EdgeTAK, OpenTAKServer, or a server that connects here.</li>
+    <li><strong>Address and trust:</strong> enter its address (and port, if not the standard one), then <em>Check the server</em>. EdgeTAK tests the federation ports and the TAK Server web port, and shows the CA certificate the federation port presents. Compare its fingerprint with the other server's admin, or paste the CA.</li>
+    <li><strong>Access:</strong> for a TAK Server, a certificate (port 9001; <em>Make the TAK Server trust EdgeTAK</em> uploads EdgeTAK's CA with groups, using an admin login that isn't saved) or a federation token (port 9002, TAK Server 5.6+). Another EdgeTAK approves this server under <em>Waiting for approval</em> after comparing the fingerprint shown.</li>
+    <li><strong>Sharing:</strong> what EdgeTAK sends, which groups get what comes back, and data packages.</li>
+    <li><strong>Connect:</strong> the last step follows the connection until it is up.</li>
   </ol>
+  <p><strong>Advanced</strong> opens the full form with every option; <em>Edit</em> on a federate uses it too.</p>
   <h3>Let other servers connect</h3>
-  <p>Turn on <em>Let other servers connect on port 9001</em>. A server that connects waits under <em>Waiting for approval</em>; check its fingerprint, then <em>Approve</em>.</p>
+  <p>Choose <em>A server that connects here</em> in the wizard: it turns on the listener, shows what to give the other admin (address, port, EdgeTAK's CA and its fingerprint), and lists the server when it tries, so you can approve it. Or turn on <em>Let other servers connect on port 9001</em> yourself and <em>Approve</em> it under <em>Waiting for approval</em>.</p>
   <p>On a TAK Server with LDAP, give EdgeTAK's federate one of your users' groups (<em>TAK Server groups for EdgeTAK</em>), or no traffic crosses.</p>
 </article>
 
@@ -487,6 +498,7 @@
 <article class="help-topic" id="help-trouble" data-group="More" data-title="Troubleshooting">
   <h2>Troubleshooting</h2>
   <ul>
+    <li><strong>Check the installation:</strong> <code>sudo edgetak -data /var/lib/edgetak -check</code> checks that EdgeTAK answers, that its ports listen and are open in the firewall, that the public host resolves to this server, the certificate, the clock and the disk space, and says what to fix. The installer runs it at the end. In Docker: <code>docker exec edgetak edgetak -check</code>.</li>
     <li><strong>A device can't connect:</strong> check <em>Public host</em> on the Dashboard is an address the phone can reach, and that the ports are open (8089 for devices, 8443 for the API, 8446 for setting up). Is the user disabled, or the certificate revoked?</li>
     <li><strong>A QR code shows "never connected":</strong> the phone was probably already connected to this server as someone else. Restart ATAK (or remove the server in ATAK and scan again).</li>
     <li><strong>Devices don't see each other:</strong> they need a group in common (in on one side, out on the other). Check <em>Groups</em> on each user.</li>

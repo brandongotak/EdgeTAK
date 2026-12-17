@@ -10,6 +10,56 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.24.0-rc.3 (2026-12-17)
+
+A pre-release. Also in this pre-release: everything in rc.2 and rc.1 below.
+
+**Device profiles for users and devices** (Groups → Device profiles). A
+profile can now go to named users (on any of their devices) and to named
+devices by UID (whoever signs in on them), as well as to its groups; with
+none of these it still goes to every user. The device suggestions list
+devices that enrolled or are connected now. **Preview a device** picks a
+user, optionally one of their devices, and enrollment or first connection,
+and lists every file that device gets from every source (Data Sync
+channels, plugin update server, elevation, map sources, profiles) with each
+`.pref` file's settings, and can download that package. **Export** saves a
+profile and its files as a zip and **Import** loads one into another
+EdgeTAK: imports start turned off, groups and users the server doesn't have
+are left out and listed, and a profile aimed only at missing people is
+refused.
+
+**Federation connections map.** The Federation page draws this server with
+its federates around it. Arrows point from the server that connects to the
+one it connects to; colour and label show the state with message counts.
+Click a server to jump to its details, or to approve one that's waiting.
+
+**Connect to a server wizard.** **Connect to a server** (Federation) now
+walks through connecting to a TAK Server, another EdgeTAK, OpenTAKServer,
+or a server that connects here. **Check the server** tests the federation
+ports and the TAK Server web port, says in plain words why a closed port
+failed, and shows the CA the federation port presents, to compare with the
+other admin; only that CA is trusted, never a web port's public CA. The
+last step follows the connection until it is up. For an inbound link it
+turns on the listener, shows what to give the other admin, waits for the
+server to try and approves it. The full form is still there as
+**Advanced**, and **Edit** uses it.
+
+**Last seen** (Users). Each user shows their last device connection or
+enrollment and their last sign-in to the console or account page, with how
+long ago and the address it came from.
+
+**Setup check.** `edgetak -check` (in Docker, `docker exec edgetak edgetak
+-check`) checks that EdgeTAK answers, that its ports listen and are open in
+ufw or firewalld, that the public host resolves to this server, the
+certificate, the clock and the disk space, and says what to fix. The
+installer runs it at the end.
+
+**RHEL, Rocky and AlmaLinux 9.** The installer and the optional features'
+root helpers now work with dnf and firewalld as well as apt and ufw, and
+the llama.cpp missing-library message gives the dnf package too.
+
+**Fixed:** the installer said "closeed" when closing firewall ports.
+
 ## v1.24.0-rc.2 (2026-12-16)
 
 A pre-release. Also in this pre-release: everything in rc.1 below.

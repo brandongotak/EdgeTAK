@@ -108,6 +108,18 @@ in `/usr/local/lib/edgetak/` for `--uninstall`.
 
 The installer supports 64-bit and 32-bit Raspberry Pi OS (every Pi, including
 Zero) and x86-64 Linux, and sets up a systemd service that starts at boot.
+It is tested on Debian, Ubuntu, Raspberry Pi OS and Rocky Linux 9 (so RHEL 9
+and AlmaLinux 9 as well); on RHEL-family systems it opens the ports in
+firewalld. At the end it runs a setup check, which you can rerun any time:
+
+```sh
+sudo edgetak -data /var/lib/edgetak -check
+```
+
+It checks that EdgeTAK answers, that its ports listen and are open in ufw or
+firewalld, that the public host resolves to this server, the certificate,
+the clock and the disk space, and says what to fix. In Docker, run
+`docker exec edgetak edgetak -check`.
 Standalone binaries for Linux, Windows and macOS are attached to each
 [release](https://github.com/brandongotak/EdgeTAK/releases).
 
@@ -373,14 +385,29 @@ in, their certificates stop working and their devices are disconnected at
 once, while their account, groups and certificates are kept. **Enable**
 brings everything back. You can't disable yourself.
 
-**Device profiles** (Groups page): settings and files sent to the TAK
-devices of a group's members, or of every user, as on the official server.
+**Last seen** (Users page): each user shows their last device connection or
+enrollment and their last sign-in to the console or account page, with how
+long ago and the address it came from.
+
+**Device profiles** (Groups page): settings and files sent to TAK devices,
+as on the official server.
+- **Who gets one:** the members of its groups, the users it names (on any
+  of their devices), and the devices it names by UID (whoever signs in on
+  them). With none of these, every user gets it.
 - **Contents:** ATAK settings (entered as key, type and value), `.pref`
   files, plugin APKs, map source XML, overlays, up to 512 MB per file.
 - **When:** devices get them when they enroll, and each time they connect if
   a profile changed since their last sync. **Send now** reaches devices that
   are already connected.
 - **Download** shows the exact package devices receive.
+- **Preview a device:** choose a user, optionally one of their devices, and
+  enrollment or first connection, to see every file the device gets from
+  every source (Data Sync channels, plugin update server, elevation, map
+  sources, profiles) with each `.pref` file's settings, and download that
+  package.
+- **Export / Import:** a profile and its files as a zip, to copy to another
+  EdgeTAK. Imports start turned off; groups and users the server doesn't
+  have are left out, and one aimed only at missing people is refused.
 
 ### Sign-in and the account page
 
@@ -871,7 +898,8 @@ route.
 and other XMPP apps, with one-to-one and group chat, photos and files, and
 message history on the server. **Install Prosody** on the XMPP chat page
 installs the system's `prosody` package through a root helper (Debian,
-Ubuntu, Raspberry Pi OS); EdgeTAK then runs Prosody itself, from
+Ubuntu, Raspberry Pi OS, Fedora; on RHEL, Rocky and AlmaLinux from EPEL,
+which it turns on); EdgeTAK then runs Prosody itself, from
 `/var/lib/edgetak/xmpp`, with EdgeTAK's server certificate. People sign in
 with their EdgeTAK username (in lower case) and password (TAK Chat's *Use
 TAK Server Credentials* reuses the ones ATAK keeps for EdgeTAK); a phone
@@ -1043,7 +1071,32 @@ the other server, EdgeTAK looks like another TAK Server.
   send, or only what is sent to chosen groups. Choose which groups receive
   what the other server sends (none selected = every device).
 
-**Connecting to a TAK Server** (Federation page, **Connect to a server**):
+**Connect to a server** (Federation page) is a step-by-step wizard for a TAK
+Server, another EdgeTAK, OpenTAKServer, or a server that connects here:
+1. **Address and trust:** enter the address (and port, if not the standard
+   one) and click **Check the server**. EdgeTAK tests the federation ports
+   (9001, 9002) and the TAK Server web port (8446), says why a closed one
+   failed (refused, no answer, name doesn't resolve), and shows the CA
+   certificate the federation port presents, to compare with the other
+   admin. Only that CA is trusted, never a web port's public CA.
+2. **Access:** certificate or token for a TAK Server (with the admin-login
+   helpers below); for another EdgeTAK, the fingerprint its admin should see
+   under **Waiting for approval**; for OpenTAKServer, its plugin's trust.
+3. **Sharing,** then **Connect:** the last step follows the connection until
+   it is up and says what to check if it isn't.
+
+For an inbound link, the wizard turns on the listener, shows what to give
+the other admin (address, port, EdgeTAK's CA and fingerprint), waits for the
+server to try, and approves it. **Advanced** opens the full form described
+below, which **Edit** also uses.
+
+**Connections map:** the Federation page draws this server with its
+federates around it. Arrows point from the server that connects to the one
+it connects to; colour and label show the state (connected, connecting,
+disconnected, disabled, waiting for approval) with message counts in and
+out. Click a server to jump to its details or approve it.
+
+**Connecting to a TAK Server with the full form** (**Advanced**):
 1. **Address and sign-in:** enter its address and choose how EdgeTAK signs
    in.
    - **Certificate (port 9001):** the standard way, and works with any TAK
@@ -1225,10 +1278,11 @@ network.
 
 1. **Install ZeroTier** (servers set up with the Linux installer). A
    root-owned helper the installer adds, like the one for updates, installs
-   `zerotier-one` from ZeroTier's apt repository, which apt verifies against
-   ZeroTier's release signing key pinned in EdgeTAK (fingerprint `74A5 E9C4
-   58E1 A431 F1DA 57A7 1657 1988 23E5 2A61`); no script is downloaded and
-   run. It works on Debian, Ubuntu and Raspberry Pi OS. Elsewhere, install
+   `zerotier-one` from ZeroTier's apt or RPM repository, which apt or dnf
+   verifies against ZeroTier's release signing key pinned in EdgeTAK
+   (fingerprint `74A5 E9C4 58E1 A431 F1DA 57A7 1657 1988 23E5 2A61`); no
+   script is downloaded and run. It works on Debian, Ubuntu, Raspberry Pi
+   OS, RHEL, Rocky and AlmaLinux 8 and 9, and Fedora. Elsewhere, install
    ZeroTier yourself; if it's already installed, the same button connects
    EdgeTAK to it.
 2. **Join** your network by its 16-character ID, then authorize this

@@ -80,6 +80,8 @@
     <li><strong>QR</strong> erstellt einen QR-Code, der das Telefon der Person verbindet (siehe <a data-help="connect">Geräte verbinden</a>). <strong>Paket</strong> lädt ein Verbindungspaket herunter; <strong>.p12 ausstellen</strong> ein Zertifikat für von Hand eingerichtete Clients.</li>
     <li><strong>QR-Bogen drucken…</strong> (über der Liste) druckt eine beschriftete QR-Karte für jeden gewählten Benutzer oder eine ganze Gruppe.</li>
   </ul>
+  <h3>Zuletzt gesehen</h3>
+  <p>Unter <em>Online</em> bzw. <em>offline</em> zeigt jeder Benutzer seine letzte Geräteverbindung oder Registrierung (<em>Gerät</em>) und seine letzte Anmeldung an der Konsole oder Kontoseite (<em>Web-Anmeldung</em>): wie lange her und von welcher Adresse. Fahren Sie darüber für die genaue Zeit. Eine unerwartete Adresse kann bedeuten, dass jemand anderes das Passwort oder Zertifikat hat.</p>
   <h3>Administratoren mit Lesezugriff</h3>
   <p>Ein Administrator mit Lesezugriff meldet sich an der Admin-Konsole an und sieht dort alles, mit der Markierung <em>Schreibgeschützt</em> neben dem Namen, kann aber nichts ändern: Speichern, Löschen, Senden und Starten werden abgelehnt. Er kann auch keine Sicherungen herunterladen (sie enthalten die Schlüssel des Servers) und keine Verbindungspakete erstellen, die Zertifikate ausstellen. Geräte auf der Netzwerkseite anpingen und die Zwei-Faktor-Anmeldung für das eigene Konto einrichten kann er weiterhin. Seine eigenen Geräte sind die eines normalen Benutzers in seinen Gruppen. Gedacht für Wachhabende, Ausbilder und alle, die den Server sehen, aber nicht betreiben müssen.</p>
   <h3>Ebenfalls auf dieser Seite</h3>
@@ -109,11 +111,13 @@
   <p><strong>Ändern:</strong> Klicken Sie auf ein leeres Feld, damit diese Zeile diese Spalte sieht, oder auf einen Punkt, um es zu beenden; in den Listen einer Person tun <em>Beenden</em>, <em>Gegenseitig machen</em> und unter <em>Sehen sich gar nicht</em> <em>… sie sehen lassen</em> dasselbe. EdgeTAK bietet die Wege dafür an (wer welche Gruppe empfängt oder an sie sendet) und listet, da Gruppen geteilt werden, jede andere Verbindung auf, die sich ändern würde, bevor Sie <em>Anwenden</em>. Verzeichnis- und Veranstaltungskonten, die anonymen Geräte und gesperrte Gruppen lassen sich hier nicht ändern, und die Brücken ändern Sie in ihren eigenen Einstellungen.</p>
   <p><strong>Wann ein Mitglied geht:</strong> Das ⏱ an einem Mitglied in der Gruppentabelle legt den Tag fest, an dem es die Gruppe verlässt, etwa ein Besucher bis Freitag. Es wird am Ende dieses Tages entfernt, und das wird im Audit-Log festgehalten; <em>Kein Enddatum</em> hebt es auf. Die Mitgliedsdauer der Gruppe gilt weiterhin, wenn sie früher endet, und das ⏱ zeigt das frühere Ende.</p>
   <h3>Geräteprofile</h3>
-  <p>Einstellungen und Dateien, die an die Geräte der Mitglieder einer Gruppe (oder aller Benutzer) gesendet werden: ATAK-Einstellungen (Schlüssel, Typ und Wert), <code>.pref</code>-Dateien, Plugin-APKs, Kartenquellen und Ebenen.</p>
+  <p>Einstellungen und Dateien, die an Geräte gesendet werden: ATAK-Einstellungen (Schlüssel, Typ und Wert), <code>.pref</code>-Dateien, Plugin-APKs, Kartenquellen und Ebenen.</p>
   <ul>
+    <li><strong>Wer eines erhält:</strong> die Mitglieder seiner Gruppen, die genannten Benutzer (auf jedem ihrer Geräte) und die per UID genannten Geräte (egal wer sich darauf anmeldet). Ist nichts davon gewählt, erhalten es alle Benutzer.</li>
     <li>Geräte erhalten sie bei der Einrichtung und bei jeder Verbindung, wenn sich das Profil geändert hat.</li>
-    <li><strong>Plugin-Updates von tak.gov</strong> (mit einem unter Plugins verknüpften tak.gov-Konto): einmal täglich vergleicht EdgeTAK die Plugins des Update-Servers mit der tak.gov-Liste für die jeweilige ATAK-Version und zeigt hier neuere Versionen. <em>Aktualisieren</em> fügt die neue Version dem Update-Server hinzu, und die Geräte holen sie von dort; <em>Jetzt prüfen</em> sieht erneut nach. <em>Prüfen gegen ATAK</em> wählt die ATAK-Version Ihrer Geräte: Dann wird jedes Plugin mit den tak.gov-Builds dafür verglichen, und für ein Plugin, das für eine andere ATAK-Version gebaut ist, wird der Build für Ihre angeboten.</li>
-    <li><strong>Jetzt senden</strong> erreicht Geräte, die bereits verbunden sind. <strong>Herunterladen</strong> zeigt genau, was die Geräte erhalten.</li>
+    <li><strong>Jetzt senden</strong> erreicht Geräte, die bereits verbunden sind. <strong>Herunterladen</strong> zeigt genau, was Geräte erhalten.</li>
+    <li><strong>Gerät vorab ansehen</strong> listet alles, was das Gerät eines Benutzers bei der Einbindung oder der ersten Verbindung erhält, aus allen Quellen (Data-Sync-Kanäle, Plugin-Update-Server, Höhendaten, Kartenquellen und die für es bestimmten Profile), mit den Einstellungen jeder Datei.</li>
+    <li><strong>Exportieren</strong> speichert ein Profil mit seinen Dateien als ZIP. <strong>Importieren</strong> fügt es auf einem anderen EdgeTAK hinzu, ausgeschaltet, damit Sie es zuerst prüfen können; Gruppen und Benutzer, die dieser Server nicht hat, werden weggelassen.</li>
   </ul>
 </article>
 
@@ -297,7 +301,7 @@
 
 <article class="help-topic" id="help-xmpp" data-group="Nachrichten" data-tab="xmpp" data-title="XMPP-Chat">
   <h2>XMPP-Chat</h2>
-  <p>Ein XMPP-Chatserver für das <strong>TAK-Chat</strong>-Plugin und andere XMPP-Apps: Einzel- und Gruppenchats mit Fotos und Dateien, auf dem Server gespeichert. EdgeTAK installiert Prosody (unter Debian, Ubuntu und Raspberry Pi OS, mit <strong>Prosody installieren</strong>) und betreibt es mit eigenen Einstellungen.</p>
+  <p>Ein XMPP-Chatserver für das <strong>TAK-Chat</strong>-Plugin und andere XMPP-Apps: Einzel- und Gruppenchats mit Fotos und Dateien, auf dem Server gespeichert. EdgeTAK installiert Prosody (unter Debian, Ubuntu, Raspberry Pi OS, Fedora sowie RHEL, Rocky und AlmaLinux aus EPEL, mit <strong>Prosody installieren</strong>) und betreibt es mit eigenen Einstellungen.</p>
   <ul>
     <li>Jeder meldet sich mit seinem EdgeTAK-Benutzernamen (kleingeschrieben) und Passwort an; mit Use TAK Server Credentials verwendet TAK Chat die, die das Telefon für EdgeTAK gespeichert hat. Ein mit einem Schnellverbindungs-QR-Code eingerichtetes Telefon speichert stattdessen diesen Code und meldet sich damit an, bis Sie den Code aus der Liste der QR-Codes löschen. Andere XMPP-Apps können sich auch mit dem EdgeTAK-Zertifikat des Geräts anmelden. Deaktivierte Benutzer und widerrufene Zertifikate werden abgewiesen. Die Mitglieder der eigenen Gruppen erscheinen als Kontakte.</li>
     <li>Schalten Sie in TAK Chat <strong>Use TAK Server Credentials</strong> und <strong>Use TAK Server TrustStore</strong> ein und geben Sie die auf der Seite angezeigte Server-Domain ein.</li>
@@ -368,14 +372,20 @@
 <article class="help-topic" id="help-federation" data-group="Server" data-tab="federation" data-title="Föderation">
   <h2>Föderation</h2>
   <p>Verbinden Sie diesen Server mit einem TAK Server oder einem anderen EdgeTAK, damit die Geräte beider Seiten gegenseitig Positionen, Markierungen und Chat sehen und die Datenpakete der anderen Seite erhalten.</p>
-  <h3>Mit einem TAK Server verbinden</h3>
+  <h3>Verbindungen</h3>
+  <p>Das Diagramm zeigt diesen Server in der Mitte und jeden Föderationspartner darum herum. Pfeile zeigen vom Server, der die Verbindung aufbaut, zu dem, mit dem er sich verbindet; Farbe und Beschriftung zeigen den Zustand (verbunden, verbindet, getrennt, deaktiviert, wartet auf Freigabe), mit eingehenden (↓) und ausgehenden (↑) Nachrichten. Klicken Sie auf einen Server, um zu seinen Details zu springen oder einen wartenden freizugeben.</p>
+  <h3>Mit einem Server verbinden</h3>
+  <p><strong>Mit einem Server verbinden</strong> führt Sie Schritt für Schritt:</p>
   <ol>
-    <li><strong>Mit einem Server verbinden</strong>, seine Adresse eingeben und wählen, wie die Anmeldung erfolgt: ein Zertifikat (Port 9001; der TAK Server muss der CA von EdgeTAK vertrauen, was <em>TAK Server EdgeTAK vertrauen lassen</em> mit dessen Admin-Anmeldung erledigt) oder ein Föderationstoken (Port 9002).</li>
-    <li><strong>Seine CA:</strong> <em>Vom Server abrufen</em>, den Fingerabdruck mit dem Administrator des Servers abgleichen und ihr vertrauen.</li>
-    <li>Speichern. Die Liste zeigt den Zustand der Verbindung und die Nachrichtenzahlen.</li>
+    <li><strong>Server:</strong> ein TAK Server, ein anderes EdgeTAK, OpenTAKServer oder ein Server, der sich hierher verbindet.</li>
+    <li><strong>Adresse und Vertrauen:</strong> Geben Sie seine Adresse ein (und den Port, falls nicht der Standardport), dann <em>Server prüfen</em>. EdgeTAK testet die Föderationsports und den Webport des TAK Servers und zeigt das CA-Zertifikat, das der Föderationsport vorlegt. Vergleichen Sie seinen Fingerabdruck mit dem Administrator des anderen Servers, oder fügen Sie die CA ein.</li>
+    <li><strong>Zugang:</strong> Bei einem TAK Server ein Zertifikat (Port 9001; <em>TAK Server EdgeTAK vertrauen lassen</em> lädt die CA von EdgeTAK mit Gruppen hoch, mit einer Administratoranmeldung, die nicht gespeichert wird) oder ein Föderationstoken (Port 9002, TAK Server 5.6+). Ein anderes EdgeTAK gibt diesen Server unter <em>Wartet auf Freigabe</em> frei, nachdem der angezeigte Fingerabdruck verglichen wurde.</li>
+    <li><strong>Teilen:</strong> was EdgeTAK sendet, welche Gruppen erhalten, was zurückkommt, und Datenpakete.</li>
+    <li><strong>Verbinden:</strong> Der letzte Schritt verfolgt die Verbindung, bis sie steht.</li>
   </ol>
+  <p><strong>Erweitert</strong> öffnet das vollständige Formular mit allen Optionen; <em>Bearbeiten</em> bei einem Föderationspartner nutzt es ebenfalls.</p>
   <h3>Andere Server verbinden lassen</h3>
-  <p>Schalten Sie <em>Anderen Servern Verbindungen erlauben auf Port 9001</em> ein. Ein Server, der sich verbindet, wartet unter <em>Wartet auf Freigabe</em>; prüfen Sie seinen Fingerabdruck und klicken Sie dann auf <em>Freigeben</em>.</p>
+  <p>Wählen Sie im Assistenten <em>Ein Server, der sich hierher verbindet</em>: Er schaltet den Empfang ein, zeigt, was Sie dem anderen Administrator geben (Adresse, Port, die CA von EdgeTAK und ihren Fingerabdruck), und listet den Server, sobald er es versucht, damit Sie ihn freigeben können. Oder schalten Sie <em>Anderen Servern Verbindungen erlauben auf Port 9001</em> selbst ein und geben Sie ihn unter <em>Wartet auf Freigabe</em> frei.</p>
   <p>Geben Sie auf einem TAK Server mit LDAP dem Föderationspartner EdgeTAK eine der Gruppen Ihrer Benutzer (<em>TAK-Server-Gruppen für EdgeTAK</em>), sonst fließt kein Verkehr.</p>
 </article>
 
@@ -487,6 +497,7 @@
 <article class="help-topic" id="help-trouble" data-group="Mehr" data-title="Fehlerbehebung">
   <h2>Fehlerbehebung</h2>
   <ul>
+    <li><strong>Installation prüfen:</strong> <code>sudo edgetak -data /var/lib/edgetak -check</code> prüft, ob EdgeTAK antwortet, ob seine Ports lauschen und in der Firewall offen sind, ob der öffentliche Host auf diesen Server zeigt, das Zertifikat, die Uhr und den Speicherplatz, und sagt, was zu beheben ist. Das Installationsprogramm führt die Prüfung am Ende aus. In Docker: <code>docker exec edgetak edgetak -check</code>.</li>
     <li><strong>Ein Gerät kann sich nicht verbinden:</strong> Prüfen Sie, ob der <em>Öffentliche Host</em> in der Übersicht eine Adresse ist, die das Telefon erreichen kann, und ob die Ports offen sind (8089 für Geräte, 8443 für die API, 8446 für die Einrichtung). Ist der Benutzer deaktiviert oder das Zertifikat widerrufen?</li>
     <li><strong>Ein QR-Code zeigt „nie verbunden“:</strong> Das Telefon war wahrscheinlich bereits als jemand anderes mit diesem Server verbunden. Starten Sie ATAK neu (oder entfernen Sie den Server in ATAK und scannen Sie erneut).</li>
     <li><strong>Geräte sehen sich nicht:</strong> Sie brauchen eine gemeinsame Gruppe („ein“ auf der einen Seite, „aus“ auf der anderen). Prüfen Sie <em>Gruppen</em> bei jedem Benutzer.</li>

@@ -142,6 +142,11 @@
         </form>
         <p class="muted">A server you haven't approved is turned away and listed below, so you can approve it. Open the port in the firewall (installer option <code>--federation</code>) and, with Docker, map it in <code>docker-compose.yml</code>.</p>
       </div>
+      <div class="card" id="fed-map-card">
+        <div class="card-head"><h2>Connections</h2><span class="muted" id="fed-map-summary"></span></div>
+        <div id="fed-map" class="fed-map"></div>
+        <p class="muted">Arrows point from the server that connects to the one it connects to. Click a server for its details below.</p>
+      </div>
       <div class="card" id="fed-pending-card" hidden>
         <h2>Waiting for approval</h2>
         <p class="muted">These servers tried to connect. Check the fingerprint with the other server's admin before approving.</p>
@@ -151,9 +156,25 @@
         </table></div>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Federates</h2><button type="button" class="primary small" id="fed-add">+ Connect to a server</button></div>
+        <div class="card-head"><h2>Federates</h2><span class="spacer"></span>
+          <button type="button" class="small" id="fed-add-form" title="The full form, with every option">Advanced</button>
+          <button type="button" class="primary small" id="fed-add">+ Connect to a server</button></div>
         <div id="fed-list"></div>
       </div>
+      <dialog id="fedwiz-dialog" class="card dialog fed-dialog">
+        <form method="dialog" id="fedwiz-form" class="stack wide">
+          <div class="card-head"><h2>Connect to a server</h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
+          <ol class="wiz-steps" id="fedwiz-steps"></ol>
+          <div id="fedwiz-body" class="stack wide"></div>
+          <p class="error" id="fedwiz-error" role="alert"></p>
+          <div class="inline-form">
+            <button type="button" id="fedwiz-back">Back</button>
+            <span class="spacer"></span>
+            <button value="cancel" formnovalidate id="fedwiz-cancel">Cancel</button>
+            <button type="button" class="primary" id="fedwiz-next">Next</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="fed-dialog" class="card dialog fed-dialog">
         <form method="dialog" id="fed-form" class="stack wide">
           <div class="card-head"><h2 id="fed-dialog-title">Connect to a server</h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
@@ -898,7 +919,7 @@
       <div class="card">
         <div class="card-head"><h2>Users</h2><button type="button" class="small qr-sheet-open">Print a QR sheet…</button></div>
         <div class="table-wrap"><table id="users-table">
-          <thead><tr><th>Username</th><th>Groups</th><th>Role</th><th>Online</th><th>Created</th><th></th></tr></thead>
+          <thead><tr><th>Username</th><th>Groups</th><th>Role</th><th>Last seen</th><th>Created</th><th></th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -969,10 +990,14 @@
         <div id="vis-matrix"></div>
       </div>
       <div class="card" id="profiles-card">
-        <div class="card-head"><h2>Device profiles</h2><button type="button" class="primary small" id="profile-add">+ New profile</button></div>
-        <p class="muted">Settings and files sent to the TAK devices of a group's members: ATAK settings, <code>.pref</code> files, plugin APKs, map sources, overlays. Devices get them when they enroll, and changed ones each time they connect. <strong>Send now</strong> reaches devices that are connected already.</p>
+        <div class="card-head"><h2>Device profiles</h2><span class="spacer"></span>
+          <button type="button" class="small" id="profile-preview-open">Preview a device</button>
+          <button type="button" class="small" id="profile-import">Import</button>
+          <input type="file" id="profile-import-file" accept=".zip,application/zip" hidden>
+          <button type="button" class="primary small" id="profile-add">+ New profile</button></div>
+        <p class="muted">Settings and files sent to TAK devices: ATAK settings, <code>.pref</code> files, plugin APKs, map sources, overlays. A profile goes to the members of its groups, to the users it names, and to the devices it names. Devices get it when they enroll, and changed ones each time they connect. <strong>Send now</strong> reaches devices that are connected already. <strong>Preview a device</strong> shows everything one user's device receives.</p>
         <div class="table-wrap"><table id="profiles-table">
-          <thead><tr><th>Profile</th><th>Groups</th><th>Sent</th><th>Contents</th><th>Reaches</th><th></th></tr></thead>
+          <thead><tr><th>Profile</th><th>Goes to</th><th>Sent</th><th>Contents</th><th>Reaches</th><th></th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -1027,9 +1052,28 @@
             <label class="check"><input type="checkbox" name="on_connect"> When a device connects (changes since its last sync)</label>
           </div>
           <div>
-            <div class="muted picker-label">Groups (none selected = every user)</div>
+            <div class="muted picker-label">Groups</div>
             <div id="profile-groups" class="group-picker"></div>
           </div>
+          <div>
+            <div class="muted picker-label">Users</div>
+            <div id="profile-users" class="tag-list"></div>
+            <div class="inline-form">
+              <input id="profile-user-input" list="profile-user-list" placeholder="username" aria-label="Add a user">
+              <datalist id="profile-user-list"></datalist>
+              <button type="button" class="small" id="profile-user-add">Add user</button>
+            </div>
+          </div>
+          <div>
+            <div class="muted picker-label">Devices</div>
+            <div id="profile-devices" class="tag-list"></div>
+            <div class="inline-form">
+              <input id="profile-device-input" list="profile-device-list" placeholder="device UID, e.g. ANDROID-0123456789abcdef" aria-label="Add a device">
+              <datalist id="profile-device-list"></datalist>
+              <button type="button" class="small" id="profile-device-add">Add device</button>
+            </div>
+          </div>
+          <p class="muted">The profile goes to anyone in a chosen group, to the chosen users on any of their devices, and to the chosen devices whoever signs in on them. Choose none of these and it goes to every user. The suggestions list devices that enrolled or are connected now.</p>
           <div>
             <div class="muted picker-label">ATAK settings</div>
             <div id="profile-prefs" class="profile-prefs"></div>
@@ -1048,6 +1092,24 @@
           <p class="muted" id="profile-files-later" hidden>Save the profile first, then add files.</p>
           <p class="error" id="profile-error" role="alert"></p>
           <div class="inline-form"><span class="spacer"></span><button value="cancel" formnovalidate>Close</button><button class="primary" value="save">Save</button></div>
+        </form>
+      </dialog>
+      <dialog id="profile-preview-dialog" class="card dialog profile-dialog">
+        <form method="dialog" id="profile-preview-form" class="stack wide">
+          <div class="card-head"><h2>Preview a device</h2><button class="small ghost" value="cancel" formnovalidate title="Close">✕</button></div>
+          <p class="muted">Everything a device receives from this server in its device profile: Data Sync channels, the plugin update server, elevation, map sources and the device profiles meant for it.</p>
+          <div class="inline-form">
+            <label>User <select name="user" required data-no-i18n></select></label>
+            <label>Device <select name="device"></select></label>
+            <label>When <select name="kind">
+              <option value="enrollment">it enrolls</option>
+              <option value="connection">it connects for the first time</option>
+            </select></label>
+          </div>
+          <p class="muted">Later connections only get what changed since the device last synced.</p>
+          <div id="profile-preview-result"></div>
+          <p class="error" id="profile-preview-error" role="alert"></p>
+          <div class="inline-form"><span class="spacer"></span><a class="button" id="profile-preview-download" href="#">Download the package</a><button value="cancel" formnovalidate>Close</button></div>
         </form>
       </dialog>
     </section>

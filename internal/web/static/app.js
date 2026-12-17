@@ -2331,6 +2331,13 @@ $('#twofa-recovery').addEventListener('click', guard(async () => {
   loadTwoFactor();
 }));
 
+// seenLine is a user's last device connection or web sign-in: how long
+// ago (the exact time on hover) and the address it came from.
+function seenLine(label, s) {
+  if (!s || !s.at) return '';
+  return `<div class="seen muted" title="${esc(date(s.at))}"><span>${label}</span> <span>${ago(s.at)}</span>${s.ip ? ` <span data-no-i18n>${esc(s.ip)}</span>` : ''}</div>`;
+}
+
 async function loadUsers() {
   loadTwoFactor().catch(() => {});
   const [users, groups] = await Promise.all([api('GET', 'api/users'), api('GET', 'api/groups')]);
@@ -2345,7 +2352,7 @@ async function loadUsers() {
       <option value="viewer"${u.viewer ? ' selected' : ''}>Read-only administrator</option>
       <option value="admin"${u.admin ? ' selected' : ''}>Administrator</option>
     </select>${u.two_factor ? ' <span class="pill ok" title="Two-factor login is on">2FA</span>' : ''}</td>
-    <td>${u.online ? `<span class="pill ok">${u.online} online</span>` : '<span class="muted">offline</span>'}</td>
+    <td>${u.online ? `<span class="pill ok">${u.online} online</span>` : '<span class="muted">offline</span>'}${seenLine('Device', u.last_device)}${seenLine('Web sign-in', u.last_web)}</td>
     <td>${esc(date(u.created))}</td>
     <td class="actions">
       <button class="small" data-act="groups" data-user="${esc(u.username)}">Groups</button>
@@ -7090,26 +7097,47 @@ $('#install-app').addEventListener('click', async () => {
 
 let profiles = [];
 let editingProfile = null; // id, or null for a new one
+let profileUsers = []; // the dialog's chosen users
+let profileDevices = []; // and devices
+let knownDevices = []; // [{uid, user, callsign, connected}]
+let profileUserNames = [];
 
 const PREF_TYPES = [['string', 'text'], ['boolean', 'true / false'], ['integer', 'whole number'], ['long', 'long number'], ['float', 'decimal']];
 
+function deviceLabel(uid) {
+  const d = knownDevices.find((x) => x.uid === uid);
+  return d ? `${d.callsign || uid} (${d.user})` : uid;
+}
+
+function audiencePills(p) {
+  const out = [];
+  if (p.groups.length) out.push(groupPills(p.groups));
+  for (const u of p.users || []) out.push(`<span class="pill" title="User"><span aria-hidden="true">👤</span> <span data-no-i18n>${esc(u)}</span></span>`);
+  for (const d of p.devices || []) out.push(`<span class="pill" title="Device ${esc(d)}"><span aria-hidden="true">📱</span> <span data-no-i18n>${esc(deviceLabel(d))}</span></span>`);
+  return out.join(' ') || '<span class="muted">every user</span>';
+}
+
 async function loadProfiles() {
-  const [list, groups] = await Promise.all([api('GET', 'api/profiles'), api('GET', 'api/groups')]);
+  const [list, groups, devices, users] = await Promise.all([api('GET', 'api/profiles'), api('GET', 'api/groups'),
+    api('GET', 'api/profiles/devices'), api('GET', 'api/users')]);
   profiles = list;
   allGroups = groups;
+  knownDevices = devices;
+  profileUserNames = users.map((u) => u.username);
   $('#profiles-table tbody').innerHTML = profiles.map((p) => {
     const when = [p.on_enrollment && 'on enrollment', p.on_connect && 'on connect'].filter(Boolean);
     const contents = [p.prefs.length && plural(p.prefs.length, 'setting'), p.files.length && plural(p.files.length, 'file')].filter(Boolean).join(', ') || '<span class="muted">empty</span>';
     return `<tr class="${p.active ? '' : 'dim'}">
       <td><strong>${esc(p.name)}</strong>${p.active ? '' : ' <span class="pill">off</span>'}<div class="muted">updated ${esc(date(p.updated))}</div></td>
-      <td>${p.groups.length ? groupPills(p.groups) : '<span class="muted">every user</span>'}</td>
+      <td>${audiencePills(p)}</td>
       <td>${when.map((w) => `<span class="pill">${w}</span>`).join(' ') || '<span class="muted">only with Send now</span>'}</td>
       <td>${contents}${p.files.length ? `<div class="muted">${esc(p.files.map((f) => f.name).join(', '))}</div>` : ''}</td>
-      <td>${plural(p.users, 'user')}<div class="muted">${p.connected} connected now</div></td>
+      <td>${p.reach || !(p.devices || []).length ? plural(p.reach, 'user') : plural(p.devices.length, 'device')}<div class="muted">${plural(p.connected, 'device')} connected now</div></td>
       <td class="actions">
         <button class="small" data-prof="edit" data-id="${esc(p.id)}">Edit</button>
         <button class="small primary" data-prof="send" data-id="${esc(p.id)}"${p.active && p.connected ? '' : ' disabled'} title="${!p.active ? 'Turn the profile on first' : p.connected ? 'Send to the connected devices of its users now' : 'None of its users have a device connected'}">Send now</button>
         <a class="button small" href="api/profiles/${encodeURIComponent(p.id)}/package" title="The package devices receive">Download</a>
+        <a class="button small" href="api/profiles/${encodeURIComponent(p.id)}/export" title="Save it to import on another EdgeTAK">Export</a>
         <button class="small danger" data-prof="delete" data-id="${esc(p.id)}">Delete</button>
       </td></tr>`;
   }).join('') || emptyRow(6, 'No device profiles yet');
@@ -7144,6 +7172,13 @@ function openProfileDialog(p) {
   f.on_enrollment.checked = p ? p.on_enrollment : true;
   f.on_connect.checked = p ? p.on_connect : true;
   renderChips('#profile-groups', p?.groups || []);
+  profileUsers = [...(p?.users || [])];
+  profileDevices = [...(p?.devices || [])];
+  $('#profile-user-input').value = '';
+  $('#profile-device-input').value = '';
+  $('#profile-user-list').innerHTML = profileUserNames.map((u) => `<option value="${esc(u)}">`).join('');
+  $('#profile-device-list').innerHTML = knownDevices.map((d) => `<option value="${esc(d.uid)}">${esc(`${d.callsign || d.uid} · ${d.user}`)}</option>`).join('');
+  renderProfileAudience();
   $('#profile-prefs').innerHTML = (p?.prefs || []).map(prefRow).join('');
   $('#profile-files-wrap').hidden = !p;
   $('#profile-files-later').hidden = !!p;
@@ -7151,12 +7186,47 @@ function openProfileDialog(p) {
   $('#profile-dialog').showModal();
 }
 
+function renderProfileAudience() {
+  const pill = (kind, v, label) => `<span class="pill"><span data-no-i18n>${esc(label)}</span> <button type="button" class="link-button" data-${kind}-remove="${esc(v)}" title="Remove" aria-label="Remove">✕</button></span>`;
+  $('#profile-users').innerHTML = profileUsers.map((u) => pill('user', u, u)).join('') || '<span class="muted">None</span>';
+  $('#profile-devices').innerHTML = profileDevices.map((d) => pill('device', d, deviceLabel(d))).join('') || '<span class="muted">None</span>';
+}
+
+function addProfileAudience(input, list, known) {
+  const v = $(input).value.trim();
+  if (!v) return;
+  if (known && !known.includes(v)) {
+    toast(`There is no user ${v}`);
+    return;
+  }
+  if (!list.includes(v)) list.push(v);
+  $(input).value = '';
+  renderProfileAudience();
+}
+
+$('#profile-user-add').addEventListener('click', () => addProfileAudience('#profile-user-input', profileUsers, profileUserNames));
+$('#profile-device-add').addEventListener('click', () => addProfileAudience('#profile-device-input', profileDevices, null));
+for (const [input, button] of [['#profile-user-input', '#profile-user-add'], ['#profile-device-input', '#profile-device-add']]) {
+  $(input).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $(button).click(); }
+  });
+}
+for (const [sel, kind] of [['#profile-users', 'user'], ['#profile-devices', 'device']]) {
+  $(sel).addEventListener('click', (e) => {
+    const b = e.target.closest(`[data-${kind}-remove]`);
+    if (!b) return;
+    const list = kind === 'user' ? profileUsers : profileDevices;
+    list.splice(list.indexOf(b.dataset[`${kind}Remove`]), 1);
+    renderProfileAudience();
+  });
+}
+
 function profileBody() {
   const f = $('#profile-form');
   const prefs = [...document.querySelectorAll('#profile-prefs .pref-row')].map((r) => ({
     key: r.querySelector('[name=pref-key]').value, type: r.querySelector('[name=pref-type]').value, value: r.querySelector('[name=pref-value]').value,
   })).filter((p) => p.key.trim());
-  return { name: f.name.value, active: f.active.checked, on_enrollment: f.on_enrollment.checked, on_connect: f.on_connect.checked, groups: checkedIn('#profile-groups'), prefs };
+  return { name: f.name.value, active: f.active.checked, on_enrollment: f.on_enrollment.checked, on_connect: f.on_connect.checked, groups: checkedIn('#profile-groups'), users: profileUsers, devices: profileDevices, prefs };
 }
 
 $('#profile-add').addEventListener('click', () => openProfileDialog(null));
@@ -7232,6 +7302,69 @@ $('#profiles-table').addEventListener('click', guard(async (e) => {
   }
 }));
 
+// Import an exported profile; it arrives turned off.
+$('#profile-import').addEventListener('click', () => $('#profile-import-file').click());
+$('#profile-import-file').addEventListener('change', guard(async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  toast(`Importing ${file.name}…`);
+  const r = await api('POST', 'api/profiles/import', fd);
+  await loadProfiles();
+  const left = r.left_out?.length ? `\n\nLeft out because this server doesn't have them: ${r.left_out.join(', ')}` : '';
+  alert(`Imported ${r.profile.name}. It is turned off: check it, then turn it on.${left}`);
+}));
+
+// Preview what one user's device receives.
+function previewQuery() {
+  const f = $('#profile-preview-form');
+  return new URLSearchParams({ user: f.user.value, device: f.device.value, kind: f.kind.value });
+}
+
+function renderPreviewDevices() {
+  const f = $('#profile-preview-form');
+  const mine = knownDevices.filter((d) => d.user === f.user.value);
+  f.device.innerHTML = '<option value="">any of their devices</option>'
+    + mine.map((d) => `<option value="${esc(d.uid)}" data-no-i18n>${esc(d.callsign ? `${d.callsign} (${d.uid})` : d.uid)}</option>`).join('');
+}
+
+async function runPreview() {
+  const f = $('#profile-preview-form');
+  $('#profile-preview-error').textContent = '';
+  $('#profile-preview-download').href = `api/profiles/preview?${previewQuery()}&download=1`;
+  try {
+    const r = await api('GET', `api/profiles/preview?${previewQuery()}`);
+    const files = r.files.map((x) => `<tr>
+        <td><strong data-no-i18n>${esc(x.name)}</strong></td>
+        <td>${esc(x.from)}</td>
+        <td>${fmtSize(x.size)}</td>
+        <td>${x.settings?.length ? `<details><summary>${plural(x.settings.length, 'setting')}</summary><div class="preview-settings" data-no-i18n>${x.settings.map((st) => `<div><code>${esc(st.key)}</code> = ${esc(st.value)}</div>`).join('')}</div></details>` : ''}</td>
+      </tr>`).join('');
+    $('#profile-preview-result').innerHTML = `<p>${r.profiles.length ? `<span>Device profiles:</span> <span data-no-i18n>${esc(r.profiles.join(', '))}</span>` : '<span class="muted">No device profiles are meant for this device.</span>'}</p>
+      <div class="table-wrap"><table><thead><tr><th>File</th><th>From</th><th>Size</th><th>Settings</th></tr></thead><tbody>${files}</tbody></table></div>
+      <p class="muted"><span>Server address in it:</span> <span data-no-i18n>${esc(r.host)}</span></p>`;
+  } catch (ex) {
+    $('#profile-preview-result').innerHTML = '';
+    $('#profile-preview-error').textContent = ex.message;
+  }
+}
+
+$('#profile-preview-open').addEventListener('click', guard(async () => {
+  if (!profileUserNames.length) await loadProfiles();
+  const f = $('#profile-preview-form');
+  const keep = f.user.value;
+  f.user.innerHTML = profileUserNames.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+  if (keep && profileUserNames.includes(keep)) f.user.value = keep;
+  renderPreviewDevices();
+  $('#profile-preview-dialog').showModal();
+  runPreview();
+}));
+$('#profile-preview-form').user.addEventListener('change', () => { renderPreviewDevices(); runPreview(); });
+$('#profile-preview-form').device.addEventListener('change', runPreview);
+$('#profile-preview-form').kind.addEventListener('change', runPreview);
+
 // ---------- federation ----------
 
 let fed = null;
@@ -7279,7 +7412,7 @@ async function loadFederation() {
     const quiet = f.enabled && st.state === 'connected' && st.out > 0 && !st.in && st.since && Date.now() - new Date(st.since) > 60000
       ? 'Sending, but nothing has come back from this server. If it has devices online, a TAK Server needs this federate given the group its devices are in (e.g. __ANON__): edit it and use "Make the TAK Server trust EdgeTAK", or Manage Groups in its Federation Manager, then disable and enable it here to reconnect.'
       : '';
-    return `<div class="fed-item${f.enabled ? '' : ' dim'}">
+    return `<div class="fed-item${f.enabled ? '' : ' dim'}" data-fed-item="${esc(f.id)}">
       <div class="fed-head">
         <div><strong>${esc(f.name)}</strong> <span class="pill">${f.direction === 'outbound' ? 'outbound' : 'inbound'}</span>
           ${f.enabled ? `<span class="pill ${FED_STATE[st.state] || ''}">${esc(st.state)}</span>${st.since ? ` <span class="muted">since ${esc(new Date(st.since).toLocaleTimeString())}</span>` : ''}` : '<span class="pill">disabled</span>'}
@@ -7297,6 +7430,7 @@ async function loadFederation() {
       ${recent ? `<details data-recent="${esc(f.id)}"${openRecent.has(f.id) ? ' open' : ''}><summary>Recent messages</summary><div class="table-wrap"><table class="fed-recent"><tbody>${recent}</tbody></table></div></details>` : ''}
     </div>`;
   }).join('') || '<p class="muted">No federates yet. Connect to a TAK Server or another EdgeTAK, or let them connect here.</p>';
+  renderFedMap();
 }
 
 $('#fed-list').addEventListener('toggle', (e) => {
@@ -7363,7 +7497,8 @@ function openFedDialog(fd, pending) {
 }
 
 $('#fed-form').addEventListener('change', (e) => { if (['direction', 'auth_mode', 'send_mode'].includes(e.target.name)) syncFedForm(); });
-$('#fed-add').addEventListener('click', () => openFedDialog(null));
+$('#fed-add').addEventListener('click', () => openFedWizard());
+$('#fed-add-form').addEventListener('click', () => openFedDialog(null));
 
 function fedBody() {
   const f = $('#fed-form');
@@ -7483,6 +7618,542 @@ $('#tab-federation').addEventListener('click', guard(async (e) => {
       return loadFederation();
   }
 }));
+
+// ---------- federation map ----------
+//
+// This server in the middle, its federates around it: a line per
+// connection, its arrow pointing at the server that is connected to,
+// coloured and labelled by state.
+
+const FED_MAP_STATES = {
+  connected: { cls: 'ok', icon: '✔', label: 'connected' },
+  connecting: { cls: 'warn', icon: '…', label: 'connecting' },
+  starting: { cls: 'warn', icon: '…', label: 'starting' },
+  disconnected: { cls: 'bad', icon: '✖', label: 'disconnected' },
+  off: { cls: 'off', icon: '–', label: 'disabled' },
+  pending: { cls: 'pending', icon: '?', label: 'waiting for approval' },
+};
+
+function fedMapNodes() {
+  const nodes = fed.federates.map((f) => {
+    const st = f.status || {};
+    const state = !f.enabled ? 'off' : FED_MAP_STATES[st.state] ? st.state : 'starting';
+    return {
+      id: f.id, name: f.name, state, outbound: f.direction === 'outbound',
+      sub: f.direction === 'outbound' ? `${f.address}:${f.port}` : st.remote_name || (f.fingerprint ? `${f.fingerprint.slice(0, 12)}…` : f.client_cn),
+      in: st.in || 0, out: st.out || 0, contacts: st.remote_contacts || 0, problem: st.last_error || st.warning || '',
+    };
+  });
+  for (const p of fed.pending) {
+    nodes.push({ id: `pending:${p.fingerprint}`, pending: p, name: p.common_name || 'unknown server', sub: p.remote, state: 'pending', outbound: false });
+  }
+  return nodes;
+}
+
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// boxEdge is where a line from a box's centre towards (dx, dy) leaves it.
+function boxEdge(dx, dy, w, h) {
+  const t = Math.min(dx ? (w / 2) / Math.abs(dx) : Infinity, dy ? (h / 2) / Math.abs(dy) : Infinity);
+  return [dx * t, dy * t];
+}
+
+function renderFedMap() {
+  const nodes = fedMapNodes();
+  const W = 760, n = nodes.length;
+  const H = n === 0 ? 110 : n <= 2 ? 200 : n <= 4 ? 320 : 400;
+  const bw = 160, bh = 48, cw = 180, ch = 56;
+  const cx = n === 1 ? W / 2 - 130 : W / 2, cy = H / 2; // one federate: the pair centred
+  const angle = (i) => (n === 1 ? 0 : n === 2 ? (i ? Math.PI : 0) : -Math.PI / 2 + (2 * Math.PI * i) / n);
+  const rx = n === 1 ? 260 : W / 2 - bw / 2 - 10, ry = H / 2 - bh / 2 - 6;
+  const lines = [], boxes = [], labels = [];
+  nodes.forEach((d, i) => {
+    const a = angle(i);
+    d.x = cx + rx * Math.cos(a);
+    d.y = cy + ry * Math.sin(a);
+    const dx = d.x - cx, dy = d.y - cy, len = Math.hypot(dx, dy) || 1;
+    const [sx, sy] = boxEdge(dx, dy, cw, ch);
+    const [ex, ey] = boxEdge(dx, dy, bw, bh);
+    const gap = (v) => (v / len) * 6;
+    const a1 = [cx + sx + gap(dx), cy + sy + gap(dy)], a2 = [d.x - ex - gap(dx), d.y - ey - gap(dy)];
+    const [from, to] = d.outbound ? [a1, a2] : [a2, a1];
+    const s = FED_MAP_STATES[d.state];
+    lines.push(`<line class="fed-link ${s.cls}" x1="${from[0].toFixed(1)}" y1="${from[1].toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}" marker-end="url(#fed-arrow-${s.cls})"/>`);
+    const mx = (a1[0] + a2[0]) / 2, my = (a1[1] + a2[1]) / 2;
+    const counts = d.state === 'off' || d.state === 'pending' ? '' : `↓${d.in} ↑${d.out}`;
+    labels.push(`<text class="fed-link-label ${s.cls}" x="${mx.toFixed(1)}" y="${(my - (counts ? 4 : -4)).toFixed(1)}" text-anchor="middle"><tspan aria-hidden="true">${s.icon}</tspan> <tspan>${esc(s.label)}</tspan></text>`
+      + (counts ? `<text class="fed-link-count" x="${mx.toFixed(1)}" y="${(my + 12).toFixed(1)}" text-anchor="middle" data-no-i18n>${counts}</text>` : ''));
+    const tip = [d.name, d.sub, s.label, d.outbound ? 'EdgeTAK connects to it' : 'It connects to EdgeTAK', d.contacts ? plural(d.contacts, 'remote contact') : '', d.problem].filter(Boolean).join('\n');
+    boxes.push(`<g class="fed-node ${s.cls}" data-node="${esc(d.id)}" tabindex="0" role="button" aria-label="${esc(`${d.name}: ${s.label}`)}">
+      <title data-no-i18n>${esc(tip)}</title>
+      <rect x="${(d.x - bw / 2).toFixed(1)}" y="${(d.y - bh / 2).toFixed(1)}" width="${bw}" height="${bh}" rx="8"/>
+      <text x="${d.x.toFixed(1)}" y="${(d.y - 3).toFixed(1)}" text-anchor="middle" class="fed-node-name" data-no-i18n>${esc(clip(d.name, 20))}</text>
+      <text x="${d.x.toFixed(1)}" y="${(d.y + 14).toFixed(1)}" text-anchor="middle" class="fed-node-sub" data-no-i18n>${esc(clip(d.sub || '', 24))}</text>
+    </g>`);
+  });
+  const l = fed.listener;
+  const listen = !l.enabled ? 'not listening' : l.running ? `listening on ${l.port}` : 'listener not running';
+  const markers = ['ok', 'warn', 'bad', 'off', 'pending'].map((c) => `<marker id="fed-arrow-${c}" class="fed-arrow ${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>`).join('');
+  $('#fed-map').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Federation connections">
+    <defs>${markers}</defs>
+    ${lines.join('')}
+    <g class="fed-node self">
+      <rect x="${cx - cw / 2}" y="${cy - ch / 2}" width="${cw}" height="${ch}" rx="10"/>
+      <text x="${cx}" y="${cy - 4}" text-anchor="middle" class="fed-node-name" data-no-i18n>${esc(clip(fed.identity.server_name || 'EdgeTAK', 24))}</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" class="fed-node-sub">${esc(listen)}</text>
+    </g>
+    ${boxes.join('')}
+    ${labels.join('')}
+    ${n ? '' : `<text x="${cx}" y="${cy + ch / 2 + 22}" text-anchor="middle" class="fed-node-sub">No federates yet</text>`}
+  </svg>`;
+  const count = (...st) => nodes.filter((d) => st.includes(d.state)).length;
+  $('#fed-map-summary').textContent = [
+    count('connected') && `${count('connected')} connected`,
+    count('connecting', 'starting') && `${count('connecting', 'starting')} connecting`,
+    count('disconnected') && `${count('disconnected')} disconnected`,
+    count('off') && `${count('off')} disabled`,
+    count('pending') && `${count('pending')} waiting for approval`,
+  ].filter(Boolean).join(' · ');
+}
+
+function openFedNode(id) {
+  if (id.startsWith('pending:')) {
+    const p = fed.pending.find((x) => `pending:${x.fingerprint}` === id);
+    if (p) openFedDialog(null, p);
+    return;
+  }
+  const el = document.querySelector(`[data-fed-item="${CSS.escape(id)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('flash');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('flash');
+}
+
+$('#fed-map').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-node]');
+  if (g) openFedNode(g.dataset.node);
+});
+$('#fed-map').addEventListener('keydown', (e) => {
+  const g = e.target.closest('[data-node]');
+  if (g && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    openFedNode(g.dataset.node);
+  }
+});
+
+// ---------- federation connect wizard ----------
+
+let wiz = null;
+let wizTimer = null;
+
+const WIZ_KINDS = [
+  ['tak', 'A TAK Server', 'The official TAK Server. EdgeTAK connects to its federation port.'],
+  ['edgetak', 'Another EdgeTAK', 'EdgeTAK connects to it, and its admin approves this server.'],
+  ['ots', 'OpenTAKServer', 'With its federation plugin. EdgeTAK connects to it.'],
+  ['inbound', 'A server that connects here', 'The other server makes the connection: EdgeTAK listens for it, and you approve it.'],
+];
+const WIZ_TITLES = { kind: 'Server', address: 'Address and trust', access: 'Access', listen: 'Listen', wait: 'Approve', share: 'Sharing', done: 'Connect' };
+const PORT_NAMES = { 9001: 'federation, certificate', 9002: 'federation, token', 8446: 'TAK Server web admin', 443: 'web' };
+
+const wizSteps = () => (wiz.kind === 'inbound' ? ['kind', 'listen', 'wait', 'share', 'done'] : ['kind', 'address', 'access', 'share', 'done']);
+const wizStep = () => wizSteps()[wiz.step];
+// The federation ports the federate will use: the CA they present is the
+// one to trust (a web port's CA, often a public one, must not be).
+const fedPorts = () => (Number(wiz.fedPort) ? [Number(wiz.fedPort)] : [9001, 9002]);
+const fedCAs = () => (wiz.probe?.ca?.cas || []).filter((c) => c.ports.some((p) => fedPorts().includes(p)));
+const fpPairs = (fp) => (fp || '').match(/.{2}/g)?.join(':') || '';
+const cleanFP = (s) => (s || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+
+function openFedWizard() {
+  clearInterval(wizTimer);
+  wiz = {
+    step: 0, kind: '', address: '', probe: null, confirmed: false, manualCA: '', auth: 'certificate', token: '', tokenExp: 0,
+    fedPort: '', webPort: 8446, takUser: '', takGroups: '', takDays: 0, takState: [], pick: '', fingerprint: '', name: '',
+    sendMode: 'all', outGroups: [], inGroups: [], mapRemote: false, packages: true, saved: null,
+  };
+  renderWiz();
+  $('#fedwiz-dialog').showModal();
+}
+
+function wizRadio(name, value, label, desc, checked, note = '') {
+  return `<label class="check wiz-choice"><input type="radio" name="${name}" value="${esc(value)}"${checked ? ' checked' : ''}>
+    <span><strong>${esc(label)}</strong>${desc ? `<br><span class="muted">${esc(desc)}</span>` : ''}${note ? ` <span class="warn-text">${esc(note)}</span>` : ''}</span></label>`;
+}
+
+function probeHTML() {
+  const p = wiz.probe;
+  if (!p) return '';
+  if (p.dns_error) return `<div class="issue critical"><span class="status-icon critical" aria-hidden="true">✖</span> <span>${esc(p.dns_error)}</span></div>`;
+  const ports = p.ports.map((x) => `<div><span class="status-icon ${x.open ? 'ok' : 'critical'}" aria-hidden="true">${x.open ? '✔' : '✖'}</span>
+      <span>Port</span> <span data-no-i18n>${x.port}</span> <span class="muted">(<span>${esc(x.port === Number(wiz.fedPort) ? 'federation' : PORT_NAMES[x.port] || 'other')}</span>)</span>:
+      <span>${x.open ? 'open' : esc(x.error || 'closed')}</span></div>`).join('');
+  const cas = fedCAs().length ? '<p><strong>Its CA certificate</strong></p>' + fedCAs().map((c) => `<div class="fed-ca"><div data-no-i18n>${esc(c.subject)} <span class="muted">(${esc(c.ports.join(', '))})</span></div>
+      <div class="mono fp">${esc(fpPairs(c.fingerprint))}</div></div>`).join('')
+    + `<label class="check"><input type="checkbox" data-w="confirmed"${wiz.confirmed ? ' checked' : ''}> I compared these fingerprints with the other server's admin, or with its CA file</label>`
+    : p.ca_error ? `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">▲</span> <span>${esc(p.ca_error)}</span></div>`
+      : `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">▲</span> <span>${esc('No federation port answered, so EdgeTAK has no CA certificate to trust. Check the address and port, or paste the CA.')}</span></div>`;
+  return `<div class="wiz-probe">${p.addresses?.length ? `<div class="muted"><span>Resolves to</span> <span data-no-i18n>${esc(p.addresses.join(', '))}</span></div>` : ''}${ports}</div>${cas}`;
+}
+
+const takStateHTML = () => (wiz.takState || []).map((t) => `<span>${esc(t)}</span>`).join(' ');
+
+function takLoginHTML(button, extra) {
+  return `<div class="inline-form">
+      <label>Web port <input type="number" class="days-input" data-w="webPort" value="${esc(wiz.webPort)}"></label>
+      <label>Admin username <input data-w="takUser" autocomplete="off" value="${esc(wiz.takUser)}"></label>
+      <label>Password <input type="password" id="fedwiz-password" autocomplete="new-password"></label>
+    </div>${extra}
+    <div class="inline-form"><button type="button" class="small" id="fedwiz-tak">${esc(button)}</button></div>
+    <p class="muted" id="fedwiz-tak-state">${takStateHTML()}</p>`;
+}
+
+function wizBody() {
+  const ident = fed.identity;
+  switch (wizStep()) {
+    case 'kind':
+      return `<p>What are you connecting to?</p>${WIZ_KINDS.map(([v, l, d]) => wizRadio('kind', v, l, d, wiz.kind === v)).join('')}`;
+    case 'address':
+      return `<div class="inline-form">
+          <label>Its address <input data-w="address" value="${esc(wiz.address)}" placeholder="tak.example.com" autocomplete="off"></label>
+          <label>Federation port <input type="number" min="1" max="65535" class="days-input" data-w="fedPort" value="${esc(wiz.fedPort)}" placeholder="9001"></label>
+        </div>
+        <p class="muted">Leave the port empty for the standard one (9001; 9002 for a federation token).</p>
+        <div class="inline-form"><button type="button" class="small" id="fedwiz-probe">Check the server</button><span class="muted" id="fedwiz-probe-state"></span></div>
+        <p class="muted">EdgeTAK checks that the server answers on the federation ports, and gets the CA certificate it presents so EdgeTAK can trust it.</p>
+        <div id="fedwiz-probe-result">${probeHTML()}</div>
+        <details${wiz.manualCA ? ' open' : ''}><summary>Paste its CA certificate instead</summary>
+          <p class="muted">${wiz.kind === 'tak' ? 'On a TAK Server it is <code>/opt/tak/certs/files/ca.pem</code>.' : 'Ask the other server\'s admin for it.'}</p>
+          <textarea data-w="manualCA" rows="4" placeholder="-----BEGIN CERTIFICATE-----">${esc(wiz.manualCA)}</textarea>
+        </details>`;
+    case 'access': {
+      const closed = (port) => wiz.probe && !wiz.probe.ports.find((x) => x.port === port)?.open;
+      if (wiz.kind === 'edgetak') {
+        return `<p>EdgeTAK connects to port ${esc(Number(wiz.fedPort) || 9001)} with its certificate. The other EdgeTAK must let servers connect (Federation → This server), and it turns this server away until its admin approves it.</p>
+          <p>After you connect, this server appears there under <strong>Waiting for approval</strong>. Its admin should check that the fingerprint matches this server's certificate:</p>
+          <div class="mono fp">${esc(fpPairs(ident.cert_fingerprint))}</div>`;
+      }
+      if (wiz.kind === 'ots') {
+        return `<p>OpenTAKServer's federation plugin must trust EdgeTAK's CA. EdgeTAK can set that up with an OpenTAKServer admin login (it is not saved):</p>
+          ${takLoginHTML('Make OpenTAKServer trust EdgeTAK', `<label>Deliver to its groups <input data-w="takGroups" value="${esc(wiz.takGroups)}" placeholder="e.g. __ANON__"></label>`)}
+          <p class="muted">Or by hand: <a href="api/ca.pem">download EdgeTAK's CA</a> and add it in the federation plugin's settings.</p>`;
+      }
+      const cp = Number(wiz.fedPort) || 9001, tp = Number(wiz.fedPort) || 9002;
+      const auth = wizRadio('auth', 'certificate', `Certificate (port ${cp})`, 'The standard way: the TAK Server trusts EdgeTAK\'s CA.', wiz.auth === 'certificate', closed(cp) ? `Port ${cp} did not answer.` : '')
+        + wizRadio('auth', 'token', `Federation token (port ${tp})`, 'TAK Server 5.6 and later.', wiz.auth === 'token', closed(tp) ? `Port ${tp} did not answer.` : '');
+      if (wiz.auth === 'token') {
+        return `${auth}<label>Federation token <textarea data-w="token" rows="2" placeholder="paste a token, or get one below">${esc(wiz.token)}</textarea></label>
+          <details open><summary>Get a token with a TAK Server admin login</summary>
+            <p class="muted">EdgeTAK signs in to the TAK Server's web port once for this; the login is not saved.</p>
+            ${takLoginHTML('Get a token', `<label class="inline-label">Valid for <input type="number" class="days-input" data-w="takDays" min="0" value="${esc(wiz.takDays)}"> days <span class="muted">(0 = no expiry)</span></label>`)}
+          </details>`;
+      }
+      return `${auth}<p>The TAK Server must trust EdgeTAK's CA, and give EdgeTAK the groups its devices are in (otherwise it shares nothing). EdgeTAK can do both with a TAK Server admin login (it is not saved):</p>
+        ${takLoginHTML('Make the TAK Server trust EdgeTAK', `<label>TAK Server groups for EdgeTAK <input data-w="takGroups" value="${esc(wiz.takGroups)}" placeholder="groups your TAK users are in, e.g. __ANON__"></label>`)}
+        <p class="muted">Or by hand: <a href="api/ca.pem">download EdgeTAK's CA</a>, add it in the TAK Server's Federation Manager under Federated Certificate Authorities, and after EdgeTAK first connects, give the new federate groups.</p>`;
+    }
+    case 'listen': {
+      const l = fed.listener;
+      const host = fed.public_host || location.hostname;
+      return `<p>The other server connects to EdgeTAK's federation port.</p>
+        <div class="inline-form">
+          <label class="check"><input type="checkbox" id="fedwiz-listen"${l.enabled ? ' checked' : ''}> Let other servers connect on port</label>
+          <input type="number" id="fedwiz-listen-port" min="1" max="65535" class="days-input" value="${esc(l.port || 9001)}" aria-label="Port">
+          <button type="button" class="small" id="fedwiz-listen-save">Save</button>
+          ${!l.enabled ? '<span class="pill">off</span>' : l.running ? `<span class="pill ok">listening on ${l.port}</span>` : `<span class="pill bad">not running: ${esc(l.error || 'starting')}</span>`}
+        </div>
+        <p class="muted">Open the port in the firewall too (installer option <code>--federation</code>).</p>
+        <p>Give the other server's admin:</p>
+        <dl class="kv">
+          <dt>Address</dt><dd data-no-i18n>${esc(host)}</dd>
+          <dt>Port</dt><dd data-no-i18n>${esc(l.port || 9001)}</dd>
+          <dt>CA certificate</dt><dd><a href="api/ca.pem">Download EdgeTAK CA (PEM)</a></dd>
+          <dt>CA fingerprint</dt><dd class="mono fp">${esc(fpPairs(ident.ca_fingerprint))}</dd>
+        </dl>
+        <p class="muted">A TAK Server adds EdgeTAK's CA under Federated Certificate Authorities, then an outgoing connection to this address and port.</p>`;
+    }
+    case 'wait': {
+      const list = fed.pending.map((p) => `<label class="check wiz-choice"><input type="radio" name="pick" value="${esc(p.fingerprint)}"${wiz.pick === p.fingerprint ? ' checked' : ''}>
+          <span><strong data-no-i18n>${esc(p.common_name || '?')}</strong> <span class="muted" data-no-i18n>${esc(p.remote)}</span> <span class="muted">${esc(ago(p.last_seen))}</span>
+          <br><span class="mono fp">${esc(fpPairs(p.fingerprint))}</span></span></label>`).join('');
+      return `<p>${list ? 'These servers tried to connect. Choose the one you expect, after checking its fingerprint with its admin:' : 'Waiting for the server to try to connect… Start the connection on the other server now.'}</p>
+        ${list}
+        <details${wiz.fingerprint ? ' open' : ''}><summary>Enter its certificate fingerprint instead</summary>
+          <label>SHA-256 fingerprint <input data-w="fingerprint" class="mono" value="${esc(wiz.fingerprint)}" placeholder="AB:CD:…"></label>
+        </details>`;
+    }
+    case 'share':
+      return `<label>Name <input data-w="name" maxlength="100" value="${esc(wiz.name)}"></label>
+        <fieldset class="fed-section"><legend>What EdgeTAK sends</legend>
+          ${wizRadio('sendMode', 'all', 'Everything EdgeTAK\'s devices send', '', wiz.sendMode === 'all')}
+          ${wizRadio('sendMode', 'groups', 'Only what is sent to these groups', '', wiz.sendMode === 'groups')}
+          <div id="fedwiz-out" class="group-picker"${wiz.sendMode === 'groups' ? '' : ' hidden'}></div>
+        </fieldset>
+        <fieldset class="fed-section"><legend>What it receives</legend>
+          <div class="muted picker-label">Deliver what the other server sends to these groups (none selected = every device)</div>
+          <div id="fedwiz-in" class="group-picker"></div>
+          <label class="check"><input type="checkbox" data-w="mapRemote"${wiz.mapRemote ? ' checked' : ''}> Also deliver to EdgeTAK groups named like the other server's groups</label>
+          <label class="check"><input type="checkbox" data-w="packages"${wiz.packages ? ' checked' : ''}> Share data packages both ways</label>
+        </fieldset>`;
+    case 'done':
+      return '<div id="fedwiz-status"></div>';
+  }
+  return '';
+}
+
+function renderWiz() {
+  const steps = wizSteps();
+  $('#fedwiz-steps').innerHTML = steps.map((s, i) => `<li class="${i === wiz.step ? 'current' : i < wiz.step ? 'done' : ''}">${esc(WIZ_TITLES[s])}</li>`).join('');
+  $('#fedwiz-body').innerHTML = wizBody();
+  const step = wizStep();
+  if (step === 'share') {
+    renderChips('#fedwiz-out', wiz.outGroups);
+    renderChips('#fedwiz-in', wiz.inGroups);
+  }
+  $('#fedwiz-back').hidden = wiz.step === 0 || step === 'done';
+  $('#fedwiz-cancel').hidden = step === 'done';
+  $('#fedwiz-next').textContent = step === 'share' ? 'Connect' : step === 'done' ? 'Close' : 'Next';
+  $('#fedwiz-error').textContent = '';
+  clearInterval(wizTimer);
+  wizTimer = null;
+  if (step === 'wait') wizTimer = setInterval(wizPoll, 3000);
+  if (step === 'done') {
+    renderWizStatus();
+    wizTimer = setInterval(wizPoll, 2000);
+  }
+}
+
+async function wizPoll() {
+  if (!$('#fedwiz-dialog').open) {
+    clearInterval(wizTimer);
+    return;
+  }
+  try {
+    fed = await api('GET', 'api/federation');
+  } catch {
+    return;
+  }
+  if (wizStep() === 'wait') {
+    if (document.activeElement?.dataset?.w !== 'fingerprint') $('#fedwiz-body').innerHTML = wizBody();
+  } else if (wizStep() === 'done') {
+    renderWizStatus();
+  }
+  if (currentTab === 'federation') loadFederation();
+}
+
+function renderWizStatus() {
+  const f = fed.federates.find((x) => x.id === wiz.saved);
+  if (!f) {
+    $('#fedwiz-status').innerHTML = '';
+    return;
+  }
+  const st = f.status || { state: 'starting' };
+  // Turned away until the other EdgeTAK approves: expected, not an error.
+  const awaiting = wiz.kind === 'edgetak' && st.state !== 'connected' && /not been approved/.test(st.last_error || '');
+  const s = awaiting ? FED_MAP_STATES.pending : FED_MAP_STATES[st.state] || FED_MAP_STATES.starting;
+  let hint;
+  if (st.state === 'connected') {
+    hint = st.in || f.direction === 'inbound' ? 'Connected. What is shared now flows between the servers.'
+      : 'Connected. If nothing comes back once the other server\'s devices are online, it hasn\'t given EdgeTAK their group yet.';
+  } else if (wiz.kind === 'edgetak') {
+    hint = 'Waiting for the other EdgeTAK\'s admin to approve this server (Federation → Waiting for approval).';
+  } else if (wiz.kind === 'inbound') {
+    hint = 'Approved. It connects the next time it tries; that can take a minute.';
+  } else if (st.last_error) {
+    hint = 'EdgeTAK keeps trying. Check that the other server trusts EdgeTAK\'s CA and that its federation port is open.';
+  } else {
+    hint = 'Connecting…';
+  }
+  $('#fedwiz-status').innerHTML = `<p><strong data-no-i18n>${esc(f.name)}</strong> <span class="pill ${s.cls === 'ok' ? 'ok' : s.cls === 'bad' ? 'bad' : ''}"><span aria-hidden="true">${s.icon}</span> <span>${esc(s.label)}</span></span></p>
+    ${st.last_error && !awaiting ? `<div class="issue critical"><span class="status-icon critical" aria-hidden="true">✖</span> <span>${esc(st.last_error)}</span></div>` : ''}
+    ${st.warning ? `<div class="issue warning"><span class="status-icon warning" aria-hidden="true">▲</span> <span>${esc(st.warning)}</span></div>` : ''}
+    <p>${esc(hint)}</p>
+    <p class="muted">You can close this: the connection keeps going, and the Federation page shows how it is doing.</p>`;
+}
+
+// The wizard's fields write themselves into wiz: data-w inputs by that
+// name, radio buttons by theirs.
+$('#fedwiz-body').addEventListener('input', (e) => {
+  const k = e.target.dataset.w;
+  if (k) wiz[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+});
+$('#fedwiz-body').addEventListener('change', (e) => {
+  if (e.target.type !== 'radio') return;
+  const k = e.target.name;
+  wiz[k] = e.target.value;
+  if (k === 'kind') wiz.webPort = wiz.kind === 'ots' ? 443 : 8446;
+  if (k === 'auth' || k === 'sendMode' || k === 'kind') {
+    if (k === 'sendMode') wiz.inGroups = checkedIn('#fedwiz-in');
+    wiz.outGroups = k === 'sendMode' ? checkedIn('#fedwiz-out') : wiz.outGroups;
+    renderWiz();
+  }
+});
+
+function wizCA() {
+  if (wiz.manualCA.trim()) return wiz.manualCA.trim();
+  return fedCAs().map((c) => c.pem).join('');
+}
+
+// loginCA is what the admin login trusts: every CA found, the web port's too.
+function loginCA() {
+  return [wiz.manualCA.trim(), wiz.probe?.ca?.ca_pem || ''].filter(Boolean).join('\n');
+}
+
+$('#fedwiz-body').addEventListener('click', guard(async (e) => {
+  const id = e.target.id;
+  if (id === 'fedwiz-probe') {
+    if (!wiz.address.trim()) throw new Error('Enter the server\'s address');
+    const state = $('#fedwiz-probe-state');
+    state.textContent = 'Checking…';
+    e.target.disabled = true;
+    try {
+      const extra = [Number(wiz.fedPort) || 0, wiz.kind === 'ots' ? 443 : 0].filter(Boolean);
+      wiz.probe = await api('POST', 'api/federation/probe', { address: wiz.address.trim(), ports: extra });
+      wiz.confirmed = false;
+      $('#fedwiz-probe-result').innerHTML = probeHTML();
+    } finally {
+      e.target.disabled = false;
+      state.textContent = '';
+    }
+  } else if (id === 'fedwiz-tak') {
+    const login = { address: wiz.address.trim(), port: Number(wiz.webPort) || 8446, ca_pem: loginCA(), username: wiz.takUser, password: $('#fedwiz-password').value };
+    const state = (...t) => {
+      wiz.takState = t.filter(Boolean);
+      $('#fedwiz-tak-state').innerHTML = takStateHTML();
+    };
+    state('Signing in…');
+    try {
+      if (wiz.kind === 'tak' && wiz.auth === 'token') {
+        const r = await api('POST', 'api/federation/tak/token', { ...login, name: fed.identity.server_name, days: Number(wiz.takDays) || 0 });
+        wiz.token = r.token;
+        wiz.tokenExp = r.expiration;
+        $('#fedwiz-body [data-w=token]').value = r.token;
+        state(r.expiration > 0 ? `Token received, valid until ${new Date(r.expiration).toLocaleDateString()}.` : 'Token received.');
+      } else {
+        const groups = wiz.takGroups.split(',').map((g) => g.trim()).filter(Boolean);
+        const r = await api('POST', 'api/federation/tak/trust', { ...login, groups });
+        if (r.server === 'OpenTAKServer') {
+          state(r.uploaded ? 'OpenTAKServer\'s federation plugin now accepts EdgeTAK.' : 'OpenTAKServer\'s federation plugin already had EdgeTAK.',
+            r.listener_off && `Its federation listener is off: turn it on in the plugin's settings (port ${r.listener_port || 9001}).`);
+        } else {
+          state(r.uploaded ? 'The TAK Server now trusts EdgeTAK\'s CA.' : 'The TAK Server already trusted EdgeTAK\'s CA.',
+            r.groups?.length ? `EdgeTAK's groups there: ${r.groups.join(', ')}` : 'It gave EdgeTAK no groups: nothing is shared until it has one.');
+        }
+      }
+      $('#fedwiz-password').value = '';
+    } catch (ex) {
+      state(ex.message);
+    }
+  } else if (id === 'fedwiz-listen-save') {
+    fed = await api('PUT', 'api/federation/listener', { enabled: $('#fedwiz-listen').checked, port: Number($('#fedwiz-listen-port').value) || 9001 });
+    renderWiz();
+    loadFederation();
+  }
+}));
+
+// wizCheck says what's missing before the next step, or ''.
+function wizCheck() {
+  switch (wizStep()) {
+    case 'kind':
+      return wiz.kind ? '' : 'Choose what you are connecting to';
+    case 'address':
+      if (!wiz.address.trim()) return 'Enter the server\'s address';
+      if (wiz.manualCA.trim()) return wiz.manualCA.includes('BEGIN CERTIFICATE') ? '' : 'The CA certificate must be PEM (-----BEGIN CERTIFICATE-----)';
+      if (!wiz.probe) return 'Check the server first, or paste its CA certificate';
+      if (!fedCAs().length) return 'EdgeTAK couldn\'t get its CA certificate: paste it instead';
+      return wiz.confirmed ? '' : 'Confirm that you compared the fingerprints';
+    case 'access':
+      return wiz.kind === 'tak' && wiz.auth === 'token' && !wiz.token.trim() ? 'Paste a federation token, or get one with an admin login' : '';
+    case 'listen':
+      return fed.listener.enabled && fed.listener.running ? '' : 'Let other servers connect first';
+    case 'wait':
+      if (wiz.pick) return '';
+      if (!wiz.fingerprint.trim()) return 'Choose the server, or enter its fingerprint';
+      return cleanFP(wiz.fingerprint).length === 64 ? '' : 'The fingerprint must be 64 hex digits (SHA-256)';
+    case 'share':
+      if (!wiz.name.trim()) return 'Give it a name';
+      return wiz.sendMode === 'groups' && !wiz.outGroups.length ? 'Choose the groups to share, or share everything' : '';
+  }
+  return '';
+}
+
+// wizDefaults fills in a step's choices from what came before.
+function wizDefaults() {
+  const step = wizStep();
+  if (step === 'access' && wiz.kind === 'tak' && wiz.probe) {
+    const open = (port) => wiz.probe.ports.find((x) => x.port === port)?.open;
+    if (!wiz.fedPort && !open(9001) && open(9002)) wiz.auth = 'token';
+  }
+  if (step === 'share' && !wiz.name) {
+    const pending = fed.pending.find((p) => p.fingerprint === wiz.pick);
+    wiz.name = wiz.kind === 'inbound' ? pending?.common_name || 'Federate' : wiz.probe?.ca?.server_names?.[0] || wiz.address.trim();
+  }
+}
+
+async function wizSave() {
+  const outbound = wiz.kind !== 'inbound';
+  const body = {
+    name: wiz.name.trim(), direction: outbound ? 'outbound' : 'inbound', enabled: true,
+    send_mode: wiz.sendMode, outbound_groups: wiz.outGroups, inbound_groups: wiz.inGroups,
+    map_remote_groups: wiz.mapRemote, no_packages: !wiz.packages,
+  };
+  if (outbound) {
+    const token = wiz.kind === 'tak' && wiz.auth === 'token';
+    Object.assign(body, {
+      address: wiz.address.trim(), auth_mode: token ? 'token' : 'certificate', port: Number(wiz.fedPort) || (token ? 9002 : 9001), ca_pem: wizCA(),
+      tls_server_name: wiz.probe?.ca?.suggested_tls_server_name || '', token: token ? wiz.token.trim() : '', token_expiration: Number(wiz.tokenExp) || 0, use_tls: true,
+    });
+  } else {
+    body.fingerprint = wiz.pick || cleanFP(wiz.fingerprint);
+  }
+  const before = new Set(fed.federates.map((f) => f.id));
+  fed = wiz.pick && fed.pending.some((p) => p.fingerprint === wiz.pick)
+    ? await api('POST', `api/federation/pending/${encodeURIComponent(wiz.pick)}/approve`, body)
+    : await api('POST', 'api/federation/federates', body);
+  wiz.saved = fed.federates.find((f) => !before.has(f.id))?.id || null;
+  toast('Federate saved');
+  loadFederation();
+}
+
+$('#fedwiz-next').addEventListener('click', guard(async () => {
+  const step = wizStep();
+  if (step === 'done') {
+    $('#fedwiz-dialog').close();
+    return;
+  }
+  if (step === 'share') {
+    wiz.outGroups = checkedIn('#fedwiz-out');
+    wiz.inGroups = checkedIn('#fedwiz-in');
+  }
+  const why = wizCheck();
+  if (why) {
+    $('#fedwiz-error').textContent = why;
+    return;
+  }
+  if (step === 'share') {
+    try {
+      await wizSave();
+    } catch (ex) {
+      $('#fedwiz-error').textContent = ex.message;
+      return;
+    }
+  }
+  wiz.step++;
+  wizDefaults();
+  renderWiz();
+}));
+$('#fedwiz-back').addEventListener('click', () => {
+  if (wizStep() === 'share') {
+    wiz.outGroups = checkedIn('#fedwiz-out');
+    wiz.inGroups = checkedIn('#fedwiz-in');
+  }
+  wiz.step = Math.max(0, wiz.step - 1);
+  renderWiz();
+});
+$('#fedwiz-dialog').addEventListener('close', () => {
+  clearInterval(wizTimer);
+  wizTimer = null;
+});
 
 // ---------- emergency alerts ----------
 //

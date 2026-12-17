@@ -162,6 +162,13 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, transport string) {
 	if serial != "" {
 		s.Store.CertConnected(serial, time.Now().UTC())
 	}
+	if username != "" {
+		ip, _, err := net.SplitHostPort(remote)
+		if err != nil {
+			ip = remote
+		}
+		s.Store.NoteSeen(username, true, ip, time.Now())
+	}
 	defer c.Close()
 
 	// The announcement goes out before anything else on the stream.

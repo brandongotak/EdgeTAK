@@ -81,6 +81,8 @@
     <li><strong>QR</strong> crea un código QR que conecta su teléfono (consulta <a data-help="connect">Conectar dispositivos</a>). <strong>Paquete</strong> descarga un paquete de conexión; <strong>Emitir .p12</strong>, un certificado para clientes configurados a mano.</li>
     <li><strong>Imprimir una hoja de QR…</strong> (encima de la lista) imprime una tarjeta QR con su nombre para cada usuario elegido o para un grupo entero.</li>
   </ul>
+  <h3>Última vez visto</h3>
+  <p>Bajo <em>En línea</em> o <em>desconectado</em>, cada usuario muestra su última conexión o inscripción de dispositivo (<em>Dispositivo</em>) y su último inicio de sesión en la consola o la página de cuenta (<em>Inicio de sesión web</em>): hace cuánto y desde qué dirección. Pase el cursor para ver la hora exacta. Una dirección inesperada puede significar que otra persona tiene la contraseña o el certificado.</p>
   <h3>Administradores de solo lectura</h3>
   <p>Un administrador de solo lectura inicia sesión en la consola de administración y lo ve todo, con la marca <em>Solo lectura</em> junto a su nombre, pero no puede cambiar nada: guardar, borrar, enviar e iniciar se rechazan. Tampoco puede descargar copias de seguridad (contienen las claves del servidor) ni crear paquetes de conexión, que emiten certificados. Sí puede hacer ping a los dispositivos en la página Red y configurar el inicio de sesión en dos pasos de su propia cuenta. Sus propios dispositivos son los de un usuario normal, en sus grupos. Úsalo para oficiales de guardia, instructores y quien necesite ver el servidor sin gestionarlo.</p>
   <h3>También en esta página</h3>
@@ -110,10 +112,13 @@
   <p><strong>Cambiarlo:</strong> haz clic en una casilla vacía para que esa fila vea esa columna, o en un punto para que deje de verla; en las listas de una persona, <em>Detener</em>, <em>Hacer en ambos sentidos</em> y, bajo <em>No se ven en absoluto</em>, <em>Que … los vea</em> hacen lo mismo. EdgeTAK ofrece las formas de hacerlo (quién recibe o envía a qué grupo) y, como los grupos se comparten, lista todos los demás vínculos que el cambio crearía o rompería antes de <em>Aplicar</em>. Las cuentas de directorio y de evento, los dispositivos anónimos y los grupos bloqueados no se pueden cambiar aquí, y los puentes se cambian en sus propios ajustes.</p>
   <p><strong>Cuándo se va un miembro:</strong> el ⏱ de un miembro en la tabla de grupos fija el día en que deja ese grupo, por ejemplo un visitante hasta el viernes. Se le quita al final de ese día y queda en el registro de auditoría; <em>Sin fecha de fin</em> lo quita. La duración de pertenencia del grupo sigue aplicándose si llega antes, y el ⏱ muestra el fin que llegue primero.</p>
   <h3>Perfiles de dispositivo</h3>
-  <p>Ajustes y archivos que se envían a los dispositivos de los miembros de un grupo (o de todos los usuarios): ajustes de ATAK (clave, tipo y valor), archivos <code>.pref</code>, APK de plugins, fuentes de mapas y superposiciones.</p>
+  <p>Ajustes y archivos que se envían a los dispositivos: ajustes de ATAK (clave, tipo y valor), archivos <code>.pref</code>, APK de plugins, fuentes de mapas y capas.</p>
   <ul>
-    <li>Los dispositivos los reciben al configurarse, y cada vez que se conectan si el perfil ha cambiado.</li>
-    <li><strong>Enviar ahora</strong> llega a los dispositivos que ya están conectados. <strong>Descargar</strong> muestra exactamente lo que reciben los dispositivos.</li>
+    <li><strong>Quién lo recibe:</strong> los miembros de sus grupos, los usuarios que nombra (en cualquiera de sus dispositivos) y los dispositivos que nombra por UID (quien sea que inicie sesión en ellos). Sin ninguno de estos, lo recibe cada usuario.</li>
+    <li>Los dispositivos los reciben al configurarse, y cada vez que se conectan si el perfil cambió.</li>
+    <li><strong>Enviar ahora</strong> llega a los dispositivos ya conectados. <strong>Descargar</strong> muestra exactamente lo que reciben.</li>
+    <li><strong>Vista previa de un dispositivo</strong> lista todo lo que recibe el dispositivo de un usuario al inscribirse o conectarse por primera vez, de todas las fuentes (canales de Data Sync, el servidor de actualización de plugins, elevación, fuentes de mapas y los perfiles destinados a él), con los ajustes de cada archivo.</li>
+    <li><strong>Exportar</strong> guarda un perfil y sus archivos como zip. <strong>Importar</strong> lo añade en otro EdgeTAK, desactivado para que lo revises primero; se omiten los grupos y usuarios que ese servidor no tiene.</li>
   </ul>
 </article>
 
@@ -297,7 +302,7 @@
 
 <article class="help-topic" id="help-xmpp" data-group="Mensajes" data-tab="xmpp" data-title="Chat XMPP">
   <h2>Chat XMPP</h2>
-  <p>Un servidor de chat XMPP para el plugin <strong>TAK Chat</strong> y otras apps XMPP: chat individual y en grupo con fotos y archivos, guardado en el servidor. EdgeTAK instala Prosody (en Debian, Ubuntu y Raspberry Pi OS, con <strong>Instalar Prosody</strong>) y lo ejecuta con su propia configuración.</p>
+  <p>Un servidor de chat XMPP para el plugin <strong>TAK Chat</strong> y otras apps XMPP: chat individual y en grupo con fotos y archivos, guardado en el servidor. EdgeTAK instala Prosody (en Debian, Ubuntu, Raspberry Pi OS, Fedora, y RHEL, Rocky y AlmaLinux desde EPEL, con <strong>Instalar Prosody</strong>) y lo ejecuta con su propia configuración.</p>
   <ul>
     <li>Cada persona inicia sesión con su usuario de EdgeTAK (en minúsculas) y su contraseña; con Use TAK Server Credentials, TAK Chat usa los que el teléfono guarda para EdgeTAK. Un teléfono configurado con un código QR de conexión rápida guarda ese código en su lugar, e inicia sesión con él hasta que borres el código de la lista de códigos QR. Otras apps XMPP también pueden iniciar sesión con el certificado EdgeTAK del dispositivo. Los usuarios desactivados y los certificados revocados se rechazan. Cada persona ve a los miembros de sus grupos como contactos.</li>
     <li>En TAK Chat, activa <strong>Use TAK Server Credentials</strong> y <strong>Use TAK Server TrustStore</strong>, e introduce el dominio del servidor que muestra la página.</li>
@@ -368,14 +373,20 @@
 <article class="help-topic" id="help-federation" data-group="Servidor" data-tab="federation" data-title="Federación">
   <h2>Federación</h2>
   <p>Enlaza este servidor con un TAK Server u otro EdgeTAK, para que los dispositivos de ambos vean las posiciones, marcadores y chat de los otros, y reciban sus paquetes de datos.</p>
-  <h3>Conectar a un TAK Server</h3>
+  <h3>Conexiones</h3>
+  <p>El diagrama muestra este servidor en el centro y cada federado a su alrededor. Las flechas van del servidor que se conecta al servidor al que se conecta; el color y la etiqueta dan el estado (conectado, conectando, desconectado, desactivado, esperando aprobación), con los mensajes de entrada (↓) y salida (↑). Haz clic en un servidor para ir a sus detalles, o para aprobar uno que espera.</p>
+  <h3>Conectar a un servidor</h3>
+  <p><strong>Conectar a un servidor</strong> te guía paso a paso:</p>
   <ol>
-    <li><strong>Conectar a un servidor</strong>, introduce su dirección y elige cómo iniciar sesión: un certificado (puerto 9001; el TAK Server debe confiar en la CA de EdgeTAK, cosa que hace <em>Hacer que el servidor TAK confíe en EdgeTAK</em> con su usuario de admin) o un token de federación (puerto 9002).</li>
-    <li><strong>Su CA:</strong> <em>Obtenerlo del servidor</em>, comprueba la huella con su administrador y confía en ella.</li>
-    <li>Guarda. La lista muestra el estado de la conexión y el número de mensajes.</li>
+    <li><strong>Servidor:</strong> un TAK Server, otro EdgeTAK, OpenTAKServer o un servidor que se conecta aquí.</li>
+    <li><strong>Dirección y confianza:</strong> introduce su dirección (y el puerto, si no es el estándar) y pulsa <em>Comprobar el servidor</em>. EdgeTAK prueba los puertos de federación y el puerto web del TAK Server, y muestra el certificado de CA que presenta el puerto de federación. Compara su huella con el administrador del otro servidor, o pega la CA.</li>
+    <li><strong>Acceso:</strong> para un TAK Server, un certificado (puerto 9001; <em>Hacer que el servidor TAK confíe en EdgeTAK</em> sube la CA de EdgeTAK con grupos, con un inicio de sesión de administrador que no se guarda) o un token de federación (puerto 9002, TAK Server 5.6+). Otro EdgeTAK aprueba este servidor en <em>Esperando aprobación</em> tras comparar la huella mostrada.</li>
+    <li><strong>Compartir:</strong> lo que envía EdgeTAK, qué grupos reciben lo que llega, y los paquetes de datos.</li>
+    <li><strong>Conectar:</strong> el último paso sigue la conexión hasta que funciona.</li>
   </ol>
+  <p><strong>Avanzado</strong> abre el formulario completo con todas las opciones; <em>Editar</em> en un federado también lo usa.</p>
   <h3>Permitir que otros servidores se conecten</h3>
-  <p>Activa <em>Permitir que otros servidores se conecten en el puerto 9001</em>. Un servidor que se conecta espera en <em>Esperando aprobación</em>; comprueba su huella y luego <em>Aprobar</em>.</p>
+  <p>Elige <em>Un servidor que se conecta aquí</em> en el asistente: activa la escucha, muestra qué dar al otro administrador (dirección, puerto, la CA de EdgeTAK y su huella) y lista el servidor cuando lo intenta, para que lo apruebes. O activa tú mismo <em>Permitir que otros servidores se conecten en el puerto 9001</em> y apruébalo en <em>Esperando aprobación</em>.</p>
   <p>En un TAK Server con LDAP, da al federado de EdgeTAK uno de los grupos de tus usuarios (<em>Grupos del servidor TAK para EdgeTAK</em>), o no pasará tráfico.</p>
 </article>
 
@@ -487,6 +498,7 @@
 <article class="help-topic" id="help-trouble" data-group="Más" data-title="Solución de problemas">
   <h2>Solución de problemas</h2>
   <ul>
+    <li><strong>Comprobar la instalación:</strong> <code>sudo edgetak -data /var/lib/edgetak -check</code> comprueba que EdgeTAK responde, que sus puertos escuchan y están abiertos en el cortafuegos, que el host público apunta a este servidor, el certificado, el reloj y el espacio en disco, y dice qué corregir. El instalador lo ejecuta al final. En Docker: <code>docker exec edgetak edgetak -check</code>.</li>
     <li><strong>Un dispositivo no puede conectarse:</strong> comprueba que el <em>Host público</em> del Panel sea una dirección que el teléfono pueda alcanzar, y que los puertos estén abiertos (8089 para los dispositivos, 8443 para la API, 8446 para la configuración). ¿Está desactivado el usuario o revocado el certificado?</li>
     <li><strong>Un código QR muestra "nunca conectado":</strong> probablemente el teléfono ya estaba conectado a este servidor como otra persona. Reinicia ATAK (o quita el servidor en ATAK y vuelve a escanear).</li>
     <li><strong>Los dispositivos no se ven entre sí:</strong> necesitan un grupo en común (entrada en un lado, salida en el otro). Comprueba <em>Grupos</em> en cada usuario.</li>
