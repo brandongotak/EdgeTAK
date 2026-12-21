@@ -183,6 +183,8 @@ var auditActions = map[string]string{
 	"POST /admin/api/users":                              "Created user",
 	"POST /admin/api/users/{name}/certificate":           "Issued a certificate file",
 	"POST /admin/api/video/feeds":                        "Added video feed",
+	"POST /admin/api/video/mediamtx/install":             "Installed MediaMTX",
+	"POST /admin/api/video/mediamtx/remove":              "Removed MediaMTX",
 	"POST /admin/api/video/mediamtx/restart":             "Restarted MediaMTX",
 	"POST /admin/api/video/mediamtx/rollback":            "Rolled back MediaMTX",
 	"POST /admin/api/video/mediamtx/update":              "Updated MediaMTX",

@@ -102,6 +102,10 @@ type Video struct {
 	RTSPPort int `json:"rtsp_port"`
 	RTMPPort int `json:"rtmp_port"`
 	SRTPort  int `json:"srt_port"`
+	// Encrypted variants (RTSPS, RTMPS) with the server's certificate;
+	// -1 turns one off.
+	RTSPSPort int `json:"rtsps_port"`
+	RTMPSPort int `json:"rtmps_port"`
 }
 
 // Normalized fills defaults for unset video settings.
@@ -126,6 +130,12 @@ func (v Video) Normalized() Video {
 	}
 	if v.SRTPort == 0 {
 		v.SRTPort = 8890
+	}
+	if v.RTSPSPort == 0 {
+		v.RTSPSPort = 8322
+	}
+	if v.RTMPSPort == 0 {
+		v.RTMPSPort = 1936
 	}
 	return v
 }

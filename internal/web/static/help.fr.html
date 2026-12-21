@@ -255,11 +255,14 @@
   <p>Des flux vidéo pour le Video Player d'ATAK et de WinTAK, limités par groupe.</p>
   <ul>
     <li><strong>Publication :</strong> envoyez un flux avec n'importe quel nom d'utilisateur et mot de passe EdgeTAK, par ex. <code>rtsp://USER:PASSWORD@server:8554/NAME</code> (RTMP et SRT fonctionnent aussi). Il apparaît aussitôt sur cette page.</li>
+    <li><strong>Chiffré :</strong> RTSPS sur le port 8322 et RTMPS sur le 1936 fonctionnent aussi, avec le certificat Let's Encrypt du serveur s'il en a un (les téléphones lui font confiance), sinon avec celui d'EdgeTAK. Dans TAK ICU, activez <em>Use SSL</em> et réglez le port sur 8322.</li>
     <li><strong>Enregistrer comme flux</strong> le nomme, choisit qui peut le regarder et peut lui donner une position sur la carte (un marqueur de caméra sur les appareils).</li>
     <li><strong>Visionnage :</strong> sur les appareils, ouvrez Video Player et importez depuis le serveur ; dans la console, <em>Regarder</em>.</li>
-    <li><strong>Publier sans connexion</strong> sert aux caméras qui ne savent pas s'authentifier : ne l'autorisez que pour des flux nommés.</li>
+    <li><strong>Publier sans connexion</strong> sert aux caméras qui ne savent pas s'authentifier : ne l'autorisez que pour des flux nommés. La carte indique quelles adresses acceptent en ce moment un flux sans connexion.</li>
+    <li><strong>Un flux qui ne se connecte pas :</strong> le <em>Journal du serveur</em> indique pourquoi il a été refusé (aucune connexion envoyée, aucun flux enregistré avec ce nom, mot de passe erroné).</li>
     <li><strong>Enregistrement</strong> (désactivé par défaut) conserve les flux pendant un nombre de jours défini ; lisez-les ou téléchargez-les sous <em>Enregistrements</em>.</li>
-    <li>La carte <strong>MediaMTX</strong> met à jour ou redémarre le serveur vidéo.</li>
+    <li>La carte <strong>MediaMTX</strong> met à jour ou redémarre le serveur vidéo. <strong>Supprimer MediaMTX</strong> le retire (les flux enregistrés, les flux externes et les enregistrements sont conservés).</li>
+    <li><strong>Installer MediaMTX :</strong> sur un serveur configuré sans vidéo, cette page télécharge MediaMTX depuis GitHub, le vérifie, active la vidéo et redémarre EdgeTAK. Avec le programme d'installation Linux, elle ouvre aussi les ports vidéo (RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS 8322, RTMPS 1936), et les mises à jour suivantes gardent ce choix. Dans Docker, la vidéo est activée sauf si <code>EDGETAK_VIDEO</code> vaut <code>"0"</code>.</li>
   </ul>
 </article>
 <article class="help-topic" id="help-terratak" data-group="Données" data-tab="terratak" data-title="TerraTAK">

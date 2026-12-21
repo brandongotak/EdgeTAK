@@ -763,6 +763,15 @@ separate video accounts.
   without video and the next update tries again. To add it offline, use
   `--video-tarball mediamtx_v1.21.1_linux_<arch>.tar.gz`. `--video` makes a
   failed download stop the install instead.
+- **Adding video later:** on a server set up without video, **Install
+  MediaMTX** on the Video page downloads the same pinned version from GitHub,
+  checks it, turns video on and restarts EdgeTAK. Under the Linux installer it
+  also opens the video ports (RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS
+  8322, RTMPS 1936) through a small root helper, and the installer's later runs and updates keep the
+  choice (until `--video` or `--no-video` is given again). Elsewhere (Windows,
+  macOS, a manual run), open the ports yourself and restart EdgeTAK if it
+  doesn't run as a service. **Remove MediaMTX** on the MediaMTX card does the
+  reverse; saved feeds, external feeds and recordings are kept.
 
 **Updating MediaMTX.** The **MediaMTX** card on the Video page shows the
 running version and checks GitHub for newer releases. **Update** downloads the
@@ -781,6 +790,19 @@ github.com for updates.
 | RTSP | `rtsp://USER:PASSWORD@<host>:8554/NAME` |
 | RTMP (DJI, ATAK UAS tool) | `rtmp://<host>:1935/NAME?user=USER&pass=PASSWORD` |
 | SRT | `srt://<host>:8890?streamid=publish:NAME:USER:PASSWORD` |
+| RTSPS (encrypted) | `rtsps://USER:PASSWORD@<host>:8322/NAME` |
+| RTMPS (encrypted) | `rtmps://<host>:1936/NAME?user=USER&pass=PASSWORD` |
+
+**Encrypted streaming.** MediaMTX also accepts RTSPS (8322) and RTMPS
+(1936), next to the plain ports. They use the server's public certificate
+when it has one (Let's Encrypt or your own files), which phones and cameras
+trust; otherwise EdgeTAK's own certificate, which apps that check
+certificates must be told to trust. EdgeTAK rewrites the certificate for
+MediaMTX when it renews. In TAK ICU, turn on **Use SSL** and set the port to
+8322. If another program holds one of these ports, EdgeTAK leaves that
+encryption off and says so on the Video page; set `rtsps_port` or
+`rtmps_port` in the `video` section of the config to another port, or to -1
+to turn one off.
 
 **Apps that cannot log in** (TAK ICU, simple cameras): on the Video page, set
 **Publishing without a login** to *Only to feeds marked…*. Then add a feed
@@ -789,6 +811,10 @@ ticked. The app publishes to `rtsp://<host>:8554/NAME` with no username or
 password, and only those stream names accept that. *Any stream name* is
 also available, but it lets anyone who can reach the server publish.
 Watching always needs a login or a device's personal link.
+The card lists the addresses that currently accept a stream without a
+login. When a stream is refused, the **Server log** says why (no login
+sent, no saved feed with that stream name, a wrong password); RTSP and RTMP
+apps that are only being asked for their login aren't logged.
 
 A live stream appears on the **Video** page right away, visible to the
 publisher's groups. **Save as feed** gives it a name, chooses who can watch,

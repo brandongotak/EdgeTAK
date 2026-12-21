@@ -61,6 +61,11 @@ func main() {
 		fmt.Println("EdgeTAK", version)
 		return
 	}
+	// Absolute, so the programs EdgeTAK runs (MediaMTX, which starts in its
+	// own folder) find the files it writes for them.
+	if abs, err := filepath.Abs(*dataDir); err == nil {
+		*dataDir = abs
+	}
 	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
 		fatal(err)
 	}

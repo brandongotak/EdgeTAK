@@ -42,6 +42,9 @@ func TestVideo(t *testing.T) {
 	if code, _ := call("POST", "/admin/api/video/feeds", map[string]any{"alias": "Drone", "path": "drone1", "groups": []string{"Cyan"}}); code != 200 {
 		t.Fatalf("save hosted feed = %d", code)
 	}
+	if code, _ := call("POST", "/admin/api/video/feeds", map[string]any{"alias": "Drone again", "path": "drone1"}); code != 409 {
+		t.Fatalf("second feed with the same stream name = %d", code)
+	}
 	if code, _ := call("POST", "/admin/api/video/feeds", map[string]any{"alias": "Bad", "url": "file:///etc/passwd"}); code != 400 {
 		t.Fatalf("file URL accepted: %d", code)
 	}

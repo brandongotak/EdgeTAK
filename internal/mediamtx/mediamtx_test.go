@@ -246,3 +246,27 @@ func must(s string, err error) string {
 	}
 	return s
 }
+
+// TestPinnedVersion: the console installs the same MediaMTX, with the same
+// checksums, as the Linux installer and the Docker image.
+func TestPinnedVersion(t *testing.T) {
+	v := strings.TrimPrefix(Version, "v")
+	for _, f := range []string{"../../packaging/rpi/install.sh", "../../Dockerfile"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if !strings.Contains(s, "MTX_VERSION="+v+"\n") {
+			t.Errorf("%s doesn't pin MediaMTX %s", f, v)
+		}
+		for asset, sum := range pinnedSHA256 {
+			if !strings.Contains(asset, Version) {
+				t.Errorf("%s isn't for %s", asset, Version)
+			}
+			if strings.Contains(f, "install.sh") && !strings.Contains(s, sum) {
+				t.Errorf("%s lacks %s's checksum", f, asset)
+			}
+		}
+	}
+}

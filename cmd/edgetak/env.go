@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/brandongotak/EdgeTAK/internal/config"
+	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 )
 
 // Settings from the environment, for containers: a compose file describes
@@ -84,17 +84,7 @@ func isOff(v string) bool {
 	return false
 }
 
-func defaultMediaMTXBinary(dataDir string) string {
-	exe := "mediamtx"
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	p := filepath.Join(dataDir, "mediamtx", exe)
-	if abs, err := filepath.Abs(p); err == nil {
-		return abs
-	}
-	return p
-}
+func defaultMediaMTXBinary(dataDir string) string { return mediamtx.DefaultBinary(dataDir) }
 
 // seedMediaMTX copies the MediaMTX that ships in the container image into
 // the data volume the first time video is turned on. From then on the

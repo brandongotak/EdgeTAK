@@ -132,21 +132,26 @@ type Server struct {
 	terrain       *elevation.Terrain // 3D view tiles from elev
 	signupLimiter *rateLimiter       // public sign-up attempts per address
 	video         videoState
-	selfUpdate    selfUpdateState
-	retention     retentionState
-	account       accountState
-	lost          lostState
-	fences        geofenceState
-	ldap          ldapState
-	takgov        takGovState
-	pluginUpd     pluginUpdateState
-	aiS           aiState
-	pushed        pushedFiles
-	sim           simState
-	hooks         webhookState
-	healthWatch   healthWatch
-	guard         loginGuard
-	ext           extState
+	videoInst     videoInstallState
+	videoRefusals videoRefusals
+	videoTLS      videoTLSState
+	// mediamtxDownloadBase replaces github.com for installing MediaMTX (tests).
+	mediamtxDownloadBase string
+	selfUpdate           selfUpdateState
+	retention            retentionState
+	account              accountState
+	lost                 lostState
+	fences               geofenceState
+	ldap                 ldapState
+	takgov               takGovState
+	pluginUpd            pluginUpdateState
+	aiS                  aiState
+	pushed               pushedFiles
+	sim                  simState
+	hooks                webhookState
+	healthWatch          healthWatch
+	guard                loginGuard
+	ext                  extState
 
 	sessMu   sync.Mutex
 	sessions map[string]session

@@ -705,3 +705,8 @@ body.read-only .vis-matrix td { cursor: default; }
 .wiz-choice:has(input:checked) { border-color: var(--accent); }
 .wiz-choice input { margin-top: 3px; }
 .wiz-probe { display: grid; gap: 4px; margin: 4px 0 8px; }
+
+/* MediaMTX inside the Media server card */
+.mtx-section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.mtx-section h3 { margin: 0; }
+#anon-summary code { margin-right: 6px; }

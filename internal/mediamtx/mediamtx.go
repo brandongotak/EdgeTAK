@@ -63,6 +63,39 @@ type Manager struct {
 	latest     *Release
 	checkedAt  time.Time
 	wake       chan struct{}
+	onStep     func(string) // Install's progress
+}
+
+// Version is the MediaMTX release EdgeTAK installs: the Linux installer's
+// and the Docker image's (a test keeps the three the same).
+const Version = "v1.21.1"
+
+// pinnedSHA256 are Version's official checksums, which the release's own
+// checksums file must agree with.
+var pinnedSHA256 = map[string]string{
+	"mediamtx_v1.21.1_linux_amd64.tar.gz": "653abc672a3e693f8d3b2717752492fdcfb8072291ec108d03d3dd857411b0ee",
+	"mediamtx_v1.21.1_linux_arm64.tar.gz": "6a3aa635fb60ea9b8d566ec306f0a42ff1b6b52a3942bc2baffbe55880d4c3dd",
+	"mediamtx_v1.21.1_linux_armv7.tar.gz": "d032bc572a07a139417db9584a33b91d48c7eb8f27e447645f25c259447e9c07",
+	"mediamtx_v1.21.1_linux_armv6.tar.gz": "47c0f461693e27df1fa6b3cf91dc550224fabffb96e9e7ec458c5f112779bdf4",
+}
+
+// DefaultBinary is where EdgeTAK keeps MediaMTX: <data>/mediamtx/mediamtx.
+func DefaultBinary(dataDir string) string {
+	exe := "mediamtx"
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	p := filepath.Join(dataDir, "mediamtx", exe)
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
+}
+
+// Supported says why MediaMTX can't run on this machine (nil if it can).
+func Supported() error {
+	_, err := assetName(Version)
+	return err
 }
 
 // Release is a MediaMTX release on GitHub.
@@ -384,19 +417,26 @@ func (m *Manager) StartUpdate(version string) error {
 func (m *Manager) step(s string) {
 	m.mu.Lock()
 	m.update.Step = s
+	f := m.onStep
 	m.mu.Unlock()
+	if f != nil {
+		f(s)
+	}
 }
 
-func (m *Manager) update1(ctx context.Context, version string) (string, error) {
+// download fetches this machine's MediaMTX version from GitHub, checks it
+// against the release's checksums (and the pinned checksum, for the pinned
+// version) and returns the executable.
+func (m *Manager) download(ctx context.Context, version string) ([]byte, error) {
 	asset, err := assetName(version)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	base := m.downloadBase() + "/" + repo + "/releases/download/" + version + "/"
 	m.step("downloading checksums")
 	sums, err := m.fetch(ctx, base+"checksums.sha256", 1<<20)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	want := ""
 	for _, line := range strings.Split(string(sums), "\n") {
@@ -406,23 +446,70 @@ func (m *Manager) update1(ctx context.Context, version string) (string, error) {
 		}
 	}
 	if want == "" {
-		return "", fmt.Errorf("%s is not in the release's checksums", asset)
+		return nil, fmt.Errorf("%s is not in the release's checksums", asset)
+	}
+	if pin, ok := pinnedSHA256[asset]; ok && m.DownloadBase == "" && pin != want {
+		return nil, fmt.Errorf("the release's checksum for %s isn't the one EdgeTAK expects; refusing it", asset)
 	}
 	m.step("downloading " + asset)
 	archive, err := m.fetch(ctx, base+asset, maxDownload)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	m.step("verifying")
 	sum := sha256.Sum256(archive)
 	if got := hex.EncodeToString(sum[:]); got != want {
-		return "", fmt.Errorf("checksum mismatch for %s (got %s, want %s)", asset, got, want)
+		return nil, fmt.Errorf("checksum mismatch for %s (got %s, want %s)", asset, got, want)
 	}
 	bin, err := extractBinary(asset, archive)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := checkArch(bin); err != nil {
+		return nil, err
+	}
+	return bin, nil
+}
+
+// Install downloads and checks MediaMTX version into m.Binary, for a server
+// that has none yet; it doesn't start it. step reports progress.
+func (m *Manager) Install(ctx context.Context, version string, step func(string)) error {
+	if !versionRE.MatchString(version) {
+		return errors.New("invalid version")
+	}
+	m.mu.Lock()
+	m.onStep = step
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.onStep = nil
+		m.mu.Unlock()
+	}()
+	bin, err := m.download(ctx, version)
+	if err != nil {
+		return err
+	}
+	m.step("installing")
+	if err := os.MkdirAll(filepath.Dir(m.Binary), 0o750); err != nil {
+		return err
+	}
+	tmp := m.Binary + ".new"
+	if err := os.WriteFile(tmp, bin, 0o750); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, m.Binary); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.WriteFile(m.Binary+".version", []byte(version+"\n"), 0o640)
+}
+
+// Stop stops MediaMTX for good (until EdgeTAK restarts), for removing it.
+func (m *Manager) Stop() { m.pause() }
+
+func (m *Manager) update1(ctx context.Context, version string) (string, error) {
+	bin, err := m.download(ctx, version)
+	if err != nil {
 		return "", err
 	}
 	m.step("installing")

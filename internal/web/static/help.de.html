@@ -254,11 +254,14 @@
   <p>Video-Feeds für den Video Player von ATAK und WinTAK, nach Gruppe beschränkt.</p>
   <ul>
     <li><strong>Veröffentlichen:</strong> Senden Sie einen Stream mit einem beliebigen EdgeTAK-Benutzernamen und -Passwort, z. B. <code>rtsp://USER:PASSWORD@server:8554/NAME</code> (RTMP und SRT funktionieren ebenfalls). Er erscheint sofort auf dieser Seite.</li>
+    <li><strong>Verschlüsselt:</strong> RTSPS auf Port 8322 und RTMPS auf 1936 funktionieren ebenfalls, mit dem Let's-Encrypt-Zertifikat des Servers, falls vorhanden (Telefone vertrauen ihm), sonst mit dem eigenen Zertifikat von EdgeTAK. Schalten Sie in TAK ICU <em>Use SSL</em> ein und setzen Sie den Port auf 8322.</li>
     <li><strong>Als Feed speichern</strong> benennt ihn, legt fest, wer ihn ansehen darf, und kann ihm eine Kartenposition geben (eine Kameramarkierung auf den Geräten).</li>
     <li><strong>Ansehen:</strong> Öffnen Sie auf Geräten den Video Player und importieren Sie vom Server; in der Konsole <em>Ansehen</em>.</li>
-    <li><strong>Veröffentlichen ohne Anmeldung</strong> ist für Kameras, die sich nicht anmelden können: Erlauben Sie es nur für benannte Feeds.</li>
+    <li><strong>Veröffentlichen ohne Anmeldung</strong> ist für Kameras, die sich nicht anmelden können: Erlauben Sie es nur für benannte Feeds. Die Karte zeigt, welche Adressen gerade einen Stream ohne Anmeldung annehmen.</li>
+    <li><strong>Ein Stream verbindet sich nicht:</strong> Das <em>Serverprotokoll</em> nennt den Grund für die Ablehnung (keine Anmeldung gesendet, kein gespeicherter Feed mit diesem Streamnamen, falsches Passwort).</li>
     <li><strong>Aufnahme</strong> (standardmäßig aus) bewahrt Streams eine festgelegte Anzahl von Tagen auf; Sie können sie unter <em>Aufnahmen</em> abspielen oder herunterladen.</li>
-    <li>Die Karte <strong>MediaMTX</strong> aktualisiert den Videoserver oder startet ihn neu.</li>
+    <li>Die Karte <strong>MediaMTX</strong> aktualisiert den Videoserver oder startet ihn neu. <strong>MediaMTX entfernen</strong> nimmt ihn vom Server (gespeicherte Feeds, externe Feeds und Aufnahmen bleiben).</li>
+    <li><strong>MediaMTX installieren:</strong> Auf einem Server ohne Video lädt diese Seite MediaMTX von GitHub herunter, prüft es, schaltet Video ein und startet EdgeTAK neu. Mit dem Linux-Installationsprogramm öffnet sie außerdem die Videoports (RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS 8322, RTMPS 1936), und spätere Updates behalten die Wahl bei. In Docker ist Video an, außer <code>EDGETAK_VIDEO</code> ist <code>"0"</code>.</li>
   </ul>
 </article>
 <article class="help-topic" id="help-terratak" data-group="Daten" data-tab="terratak" data-title="TerraTAK">

@@ -10,6 +10,47 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.24.0-rc.4 (2026-12-21)
+
+A pre-release. Also in this pre-release: everything in rc.3, rc.2 and rc.1
+below.
+
+**Install MediaMTX from the Video page.** On a server set up without video
+(`--no-video`, or a download that failed), **Install MediaMTX** downloads
+the same pinned MediaMTX the installer uses, checks it, turns video on and
+restarts EdgeTAK. Under the Linux installer a small root helper opens the
+video ports, and the installer's later runs and updates keep the choice
+until `--video` or `--no-video` is given again. **Remove MediaMTX** does the
+reverse; saved feeds, external feeds and recordings are kept. On Windows,
+macOS or a manual run, open the ports yourself and restart EdgeTAK if it
+doesn't run as a service. In Docker, video stays an `EDGETAK_VIDEO`
+setting.
+
+**Encrypted streaming.** MediaMTX also accepts RTSPS (8322) and RTMPS
+(1936) next to the plain ports, with the server's public certificate (Let's
+Encrypt or your own files) when it has one, otherwise EdgeTAK's own.
+Renewed certificates reach MediaMTX without a restart. In TAK ICU, turn on
+**Use SSL** and set the port to 8322. If another program holds one of the
+ports, only that encryption stays off and the Video page says why. The
+installer, the firewall helper and the Docker files include the new ports.
+
+**Why a stream was refused.** A refused stream now appears in the Server
+log with the stream name and a plain reason, such as no login sent and no
+saved feed with that stream name. Each refusal is logged at most once a
+minute, and apps that are only being asked for their login aren't logged.
+
+**A tidier Video page.** The MediaMTX card is now part of the Media server
+card, Feeds come right after it, and **Publishing without a login** shows
+which addresses accept a stream without a login right now, or warns that
+none do yet.
+
+**Fixed:**
+- Two saved feeds could have the same stream name, which made it unclear
+  who may publish to or watch it.
+- `--no-video` turned video off but left its firewall ports open.
+- Started with a relative data folder (`-data ./data`), EdgeTAK couldn't
+  start MediaMTX. Installer and Docker setups weren't affected.
+
 ## v1.24.0-rc.3 (2026-12-17)
 
 A pre-release. Also in this pre-release: everything in rc.2 and rc.1 below.

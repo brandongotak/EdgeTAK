@@ -157,6 +157,12 @@ func (c *Checker) Ports() []Port {
 		add("Video (RTSP)", ":"+strconv.Itoa(v.RTSPPort), false, false)
 		add("Video (RTMP)", ":"+strconv.Itoa(v.RTMPPort), false, false)
 		add("Video (SRT)", ":"+strconv.Itoa(v.SRTPort), true, false)
+		if v.RTSPSPort > 0 {
+			add("Video (RTSPS)", ":"+strconv.Itoa(v.RTSPSPort), false, false)
+		}
+		if v.RTMPSPort > 0 {
+			add("Video (RTMPS)", ":"+strconv.Itoa(v.RTMPSPort), false, false)
+		}
 	}
 	return ps
 }

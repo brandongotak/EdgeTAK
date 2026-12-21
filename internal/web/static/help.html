@@ -255,11 +255,14 @@
   <p>Video feeds for ATAK's and WinTAK's Video Player, limited by group.</p>
   <ul>
     <li><strong>Publishing:</strong> send a stream with any EdgeTAK username and password, e.g. <code>rtsp://USER:PASSWORD@server:8554/NAME</code> (RTMP and SRT work too). It appears on this page at once.</li>
+    <li><strong>Encrypted:</strong> RTSPS on port 8322 and RTMPS on 1936 work too, with the server's Let's Encrypt certificate if it has one (trusted by phones), otherwise EdgeTAK's own. In TAK ICU, turn on <em>Use SSL</em> and set the port to 8322.</li>
     <li><strong>Save as feed</strong> names it, chooses who can watch and can give it a map position (a camera marker on devices).</li>
     <li><strong>Watching:</strong> on devices, open Video Player and import from the server; in the console, <em>Watch</em>.</li>
-    <li><strong>Publishing without a login</strong> is for cameras that can't sign in: allow it only for named feeds.</li>
+    <li><strong>Publishing without a login</strong> is for cameras that can't sign in: allow it only for named feeds. The card shows which addresses currently accept a stream without a login.</li>
+    <li><strong>A stream that won't connect:</strong> the <em>Server log</em> says why it was refused (no login sent, no saved feed with that stream name, wrong password).</li>
     <li><strong>Recording</strong> (off by default) keeps streams for a set number of days; play or download them under <em>Recordings</em>.</li>
-    <li>The <strong>MediaMTX</strong> card updates or restarts the video server.</li>
+    <li>The <strong>MediaMTX</strong> card updates or restarts the video server. <strong>Remove MediaMTX</strong> takes it off (saved feeds, external feeds and recordings stay).</li>
+    <li><strong>Install MediaMTX:</strong> on a server set up without video, this page downloads MediaMTX from GitHub, checks it, turns video on and restarts EdgeTAK. Under the Linux installer it also opens the video ports (RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS 8322, RTMPS 1936), and later updates keep the choice. In Docker, video is on unless <code>EDGETAK_VIDEO</code> is <code>"0"</code>.</li>
   </ul>
 </article>
 <article class="help-topic" id="help-terratak" data-group="Data" data-tab="terratak" data-title="TerraTAK">

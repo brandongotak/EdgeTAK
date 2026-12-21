@@ -5205,9 +5205,10 @@ async function loadVideo() {
   // The tab refreshes every 5 s; the recordings folder is scanned less often.
   if (st.enabled && Date.now() - recCheckedAt > 15000) await loadRecordings().catch(() => {});
   const host = st.host;
-  $('#video-server').innerHTML = !st.enabled
-    ? `<h2>Media server</h2><p class="muted">The MediaMTX media server is not set up, so this server only lists external feeds (cameras or media servers with their own URL).
-       To host streams here, reinstall with <code>--video</code>, which installs MediaMTX alongside EdgeTAK.</p>`
+  const removed = mtx?.install?.done === 'removed';
+  $('#video-server-body').innerHTML = !st.enabled || removed
+    ? `<h2>Media server</h2>${removed || mtx?.install?.running || mtx?.install?.done ? '' : '<p class="muted">The MediaMTX media server is not set up, so this server only lists external feeds (cameras or media servers with their own URL).</p>'}
+       ${videoInstallHTML()}`
     : `<div class="card-head"><h2>Media server</h2>${st.mediamtx_error
       ? `<span class="pill bad" title="${esc(st.mediamtx_error)}">MediaMTX not reachable</span>` : '<span class="pill ok">MediaMTX connected</span>'}</div>
       <p class="muted">Publish to this server with an EdgeTAK username and password; pick any stream name. Live streams appear below automatically, visible to the publisher's groups.</p>
@@ -5215,8 +5216,11 @@ async function loadVideo() {
         <span class="muted">RTSP</span><code>rtsp://USER:PASSWORD@${esc(host)}:${st.rtsp_port}/NAME</code>
         <span class="muted">RTMP</span><code>rtmp://${esc(host)}:${st.rtmp_port}/NAME?user=USER&amp;pass=PASSWORD</code>
         <span class="muted">SRT</span><code>srt://${esc(host)}:${st.srt_port}?streamid=publish:NAME:USER:PASSWORD</code>
+        ${st.rtsps_port ? `<span class="muted">RTSPS</span><code>rtsps://USER:PASSWORD@${esc(st.tls_host || host)}:${st.rtsps_port}/NAME</code>` : ''}
+        ${st.rtmps_port ? `<span class="muted">RTMPS</span><code>rtmps://${esc(st.tls_host || host)}:${st.rtmps_port}/NAME?user=USER&amp;pass=PASSWORD</code>` : ''}
       </div>
-      <p class="muted">ATAK UAS tool / DJI: use the RTMP or RTSP address. Viewers never need the password: their devices get personal links.</p>`;
+      <p class="muted">ATAK UAS tool / DJI: use the RTMP or RTSP address. Viewers never need the password: their devices get personal links.</p>
+      ${videoTLSNote(st)}`;
 
   $('#video-table tbody').innerHTML = st.feeds.map((f) => {
     const rec = recStatus && !recStatus.paused && (recStatus.settings.mode === 'all' || (recStatus.settings.mode === 'feeds' && f.record));
@@ -5243,6 +5247,110 @@ async function loadVideo() {
   }).join('') || emptyRow(5, st.enabled ? 'No feeds yet. Publish a stream or add an external camera.' : 'No feeds yet');
 }
 
+// Encrypted streaming (RTSPS, RTMPS): which certificate, and TAK ICU's switch.
+function videoTLSNote(st) {
+  if (!st.rtsps_port && !st.rtmps_port) {
+    return st.tls_note ? `<p class="muted"><span>Encrypted streaming (RTSPS, RTMPS) is off:</span> <span>${esc(st.tls_note)}</span></p>` : '';
+  }
+  const icu = st.rtsps_port ? ` <span>In TAK ICU, turn on Use SSL and set the port to ${st.rtsps_port}.</span>` : '';
+  return st.tls_cert === 'public'
+    ? `<p class="muted"><span>Encrypted streams (RTSPS, RTMPS) use the server's public certificate, which phones and cameras trust.</span>${icu}</p>`
+    : `<p class="muted"><span>Encrypted streams (RTSPS, RTMPS) use EdgeTAK's own certificate: apps that check it must trust EdgeTAK's CA. A Let's Encrypt certificate (Settings) is trusted everywhere.</span>${icu}</p>`;
+}
+
+// ---- installing and removing MediaMTX ----
+
+const VIDEO_PORTS = 'RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS 8322, RTMPS 1936';
+let videoRestartWait = false;
+
+function videoInstallHTML() {
+  const m = mtx || {};
+  const i = m.install || {};
+  const ports = i.ports ? `<p class="muted"><span>Firewall:</span> <span data-no-i18n>${esc(i.ports)}</span></p>` : '';
+  if (i.running) return `<p><span class="pill warn">installing</span> <span>${esc(i.step || 'starting')}</span>…</p>`;
+  if (i.done === 'installed') {
+    return `<p><span class="pill ok">installed</span> ${m.self_restart
+      ? '<span>MediaMTX is installed. EdgeTAK is restarting to start it…</span>'
+      : '<span>MediaMTX is installed. Restart EdgeTAK to start video.</span>'}</p>${ports}`;
+  }
+  if (i.done === 'removed') {
+    return `<p><span class="pill">removed</span> ${m.self_restart
+      ? '<span>MediaMTX is removed. EdgeTAK is restarting…</span>'
+      : '<span>MediaMTX is removed. Restart EdgeTAK to finish.</span>'}</p>${ports}`;
+  }
+  const err = i.error ? `<p class="error"><span>Installing MediaMTX failed:</span> <span data-no-i18n>${esc(i.error)}</span></p>` : '';
+  if (!m.can_install) {
+    return `${err}<p class="muted">${esc(m.install_note || 'To host streams here, reinstall with --video, which installs MediaMTX alongside EdgeTAK.')}</p>`;
+  }
+  return `${err}<p class="muted">To host streams here (from ATAK, drones, cameras and OBS), install MediaMTX. EdgeTAK downloads it from GitHub, checks it, runs it and keeps it updated from this page.</p>
+    <div><button type="button" class="primary small" id="video-install">Install MediaMTX</button></div>`;
+}
+
+// After an install or removal EdgeTAK restarts: wait for it, then reload.
+async function waitVideoRestart() {
+  if (videoRestartWait) return;
+  videoRestartWait = true;
+  await new Promise((res) => setTimeout(res, 4000));
+  for (let i = 0; i < 90; i++) {
+    try {
+      const res = await fetch('/', { cache: 'no-store' });
+      if (res.ok) { location.reload(); return; }
+    } catch { /* still restarting */ }
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+  toast('EdgeTAK has not come back yet. If it runs without a service manager, start it again.');
+}
+
+// Follow an install until it ends.
+async function followVideoInstall() {
+  let lost = 0;
+  for (let n = 0; n < 600; n++) {
+    try {
+      await loadVideo();
+      lost = 0;
+    } catch {
+      // EdgeTAK stopped answering: it finished and is restarting.
+      if (++lost >= 2 && mtx?.self_restart) {
+        mtx.install = { ...mtx.install, running: false, done: 'installed' };
+        $('#video-server-body').innerHTML = `<h2>Media server</h2>${videoInstallHTML()}`;
+        waitVideoRestart();
+        return;
+      }
+    }
+    const i = mtx?.install || {};
+    if (!i.running) {
+      if (i.error) toast(i.error);
+      if (i.done && mtx.self_restart) waitVideoRestart();
+      return;
+    }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+}
+
+$('#video-server').addEventListener('click', guard(async (e) => {
+  if (!e.target.closest('#video-install')) return;
+  const paras = [`Install MediaMTX ${mtx.version}? EdgeTAK downloads it from GitHub and checks its checksum.`,
+    mtx.firewall ? `It also opens the video ports in the firewall: ${VIDEO_PORTS}.`
+      : `Devices reach it on ${VIDEO_PORTS}: open them in the firewall if one is on.`,
+    mtx.self_restart ? 'EdgeTAK then restarts, so connected devices reconnect after a few seconds.' : 'Then restart EdgeTAK to start video.'];
+  if (!confirm(paras.join('\n\n'))) return;
+  mtx = await api('POST', 'api/video/mediamtx/install');
+  await followVideoInstall();
+}));
+
+$('#mediamtx-remove').addEventListener('click', guard(async () => {
+  const paras = ['Remove MediaMTX?',
+    'Live streams stop and devices can no longer publish to this server. Saved feeds, external feeds and recordings are kept.',
+    mtx.firewall ? 'It also closes the video ports in the firewall.' : '',
+    mtx.self_restart ? 'EdgeTAK then restarts, so connected devices reconnect after a few seconds.' : 'Then restart EdgeTAK to finish.'];
+  if (!confirm(paras.filter(Boolean).join('\n\n'))) return;
+  const r = await api('POST', 'api/video/mediamtx/remove');
+  mtx = r;
+  if (r.warning) toast(r.warning);
+  await loadVideo().catch(() => {});
+  if (r.self_restart) waitVideoRestart();
+}));
+
 // ---- MediaMTX process (when EdgeTAK runs it) ----
 
 let mtx = null;
@@ -5250,7 +5358,7 @@ let mtxChecked = false;
 
 async function loadMediaMTX() {
   mtx = await api('GET', 'api/video/mediamtx');
-  const card = $('#mediamtx-card');
+  const card = $('#mediamtx-section');
   card.hidden = !mtx.managed;
   if (!mtx.managed) return;
   if (!mtxChecked && !mtx.latest) { // look for updates once per visit
@@ -5279,6 +5387,7 @@ async function loadMediaMTX() {
   rb.hidden = !mtx.previous || u.running;
   rb.textContent = `Roll back to ${mtx.previous}`;
   for (const b of document.querySelectorAll('#mediamtx-actions button')) b.disabled = u.running;
+  $('#mediamtx-remove').hidden = !mtx.removable;
   const notes = $('#mediamtx-notes');
   notes.hidden = !mtx.latest?.notes;
   if (mtx.latest) {
@@ -5361,6 +5470,19 @@ function renderAnon(st) {
   renderChips('#anon-groups', s.anon_groups || []);
   $('#anon-groups-wrap').hidden = s.anon_publish !== 'any';
   $('#anon-url').textContent = `rtsp://${st.host}:${st.rtsp_port}/NAME`;
+  // What is accepted without a login right now.
+  const open = [...new Map(st.feeds.filter((f) => f.saved && f.open_publish).map((f) => [f.path, f])).values()];
+  const sum = $('#anon-summary');
+  sum.className = '';
+  if (s.anon_publish === 'off') {
+    sum.innerHTML = '<span class="pill">off</span> <span>Every stream needs a login.</span>';
+  } else if (s.anon_publish === 'any') {
+    sum.innerHTML = '<span class="pill warn">any name</span> <span>Any stream name is accepted without a login.</span>';
+  } else if (!open.length) {
+    sum.innerHTML = '<span class="pill warn">none yet</span> <span>No feed accepts a stream without a login yet. Add one under Feeds: give it a stream name and tick Allow publishing without a login.</span>';
+  } else {
+    sum.innerHTML = `<span>Accepted without a login:</span> ${open.map((f) => `<code data-no-i18n>rtsp://${esc(st.host)}:${st.rtsp_port}/${esc(f.path)}</code>${st.rtsps_port ? `<code data-no-i18n>rtsps://${esc(st.tls_host || st.host)}:${st.rtsps_port}/${esc(f.path)}</code>` : ''}`).join(' ')}`;
+  }
 }
 
 $('#anon-form').addEventListener('change', (e) => {

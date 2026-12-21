@@ -84,6 +84,18 @@ MR_STATE=/var/lib/edgetak-meshrelay
 MR_PATH_UNIT=/etc/systemd/system/edgetak-meshrelay.path
 MR_SVC_UNIT=/etc/systemd/system/edgetak-meshrelay.service
 
+# Video from the admin console (Video → Install MediaMTX / Remove): EdgeTAK
+# downloads MediaMTX itself; it writes "open" or "close" into
+# $DATA_DIR/video/request and the path unit runs the root-owned VIDEO_HELPER,
+# which only opens or closes the video ports in the firewall. The console's
+# choice is in $DATA_DIR/video-choice ("on" or "off"); it overrides the
+# remembered VIDEO unless --video or --no-video is given.
+VIDEO_HELPER=/usr/local/lib/edgetak/edgetak-video.sh
+VIDEO_STATE=/var/lib/edgetak-video
+VIDEO_PATH_UNIT=/etc/systemd/system/edgetak-video.path
+VIDEO_SVC_UNIT=/etc/systemd/system/edgetak-video.service
+VIDEO_CHOICE=$DATA_DIR/video-choice
+
 # TerraTAK from the admin console and --terratak: EdgeTAK writes a request
 # word into $DATA_DIR/terratak/request; the path unit runs the root-owned
 # TT_HELPER, which installs Docker, loads the TerraTAK image and runs it as
@@ -205,6 +217,19 @@ if [ "$LE" -eq 1 ]; then
 	[ -z "$LE_EMAIL" ] || printf '%s' "$LE_EMAIL" | grep -Eq '^[^@ ]+@[^@ ]+$' || die "invalid --letsencrypt email: $LE_EMAIL"
 fi
 
+# The console installed or removed MediaMTX since: keep that, unless this
+# run says otherwise (which then replaces the console's choice).
+if [ "$ACTION" = install ] && [ -f "$VIDEO_CHOICE" ] && [ ! -L "$VIDEO_CHOICE" ]; then
+	if [ "$VIDEO_EXPLICIT" -eq 1 ]; then
+		rm -f "$VIDEO_CHOICE"
+	else
+		case "$(head -c 8 "$VIDEO_CHOICE" | tr -d '\r\n ')" in
+			on) VIDEO=1 ;;
+			off) VIDEO=0 ;;
+		esac
+	fi
+fi
+
 # Ports to open in the host firewall and to check for conflicts (tcp unless
 # given as port/udp).
 PORTS="8089 8443 8446"
@@ -214,7 +239,10 @@ PORTS="8089 8443 8446"
 [ "$TERRATAK" -eq 0 ] || PORTS="$PORTS $TT_PORT"
 BASE_PORTS=$PORTS
 VIDEO_PORTS="8554 1935 8890/udp"
-[ "$VIDEO" -eq 0 ] || PORTS="$PORTS $VIDEO_PORTS"
+# Encrypted video (RTSPS, RTMPS): opened with the others, but another
+# program holding one only turns that encryption off (EdgeTAK checks).
+VIDEO_TLS_PORTS="8322 1936"
+[ "$VIDEO" -eq 0 ] || PORTS="$PORTS $VIDEO_PORTS $VIDEO_TLS_PORTS"
 
 # skip_video turns video off for this run (it stays wanted in install.conf).
 skip_video() {
@@ -258,7 +286,7 @@ firewall() { # firewall open|close
 
 do_uninstall() {
 	say "Removing EdgeTAK service"
-	[ -f "$MTX_DIR/mediamtx" ] && PORTS="$PORTS $VIDEO_PORTS" # stopped with EdgeTAK; files go with --purge
+	[ -f "$MTX_DIR/mediamtx" ] && PORTS="$PORTS $VIDEO_PORTS $VIDEO_TLS_PORTS" # stopped with EdgeTAK; files go with --purge
 	systemctl disable --now edgetak-update.path >/dev/null 2>&1 || true
 	rm -f "$UPDATE_PATH_UNIT" "$UPDATE_SVC_UNIT" "$UPDATER"
 	rm -rf "$UPDATE_STATE"
@@ -276,6 +304,10 @@ do_uninstall() {
 	[ -f "$MR_STATE/ports" ] && PORTS="$PORTS $(cat "$MR_STATE/ports")" # MeshRelay's, closed below
 	rm -f "$MR_PATH_UNIT" "$MR_SVC_UNIT" "$MR_HELPER"
 	rm -rf "$MR_STATE"
+	systemctl disable --now edgetak-video.path >/dev/null 2>&1 || true
+	[ -f "$VIDEO_STATE/ports" ] && PORTS="$PORTS $VIDEO_PORTS $VIDEO_TLS_PORTS" # opened from the console, closed below
+	rm -f "$VIDEO_PATH_UNIT" "$VIDEO_SVC_UNIT" "$VIDEO_HELPER"
+	rm -rf "$VIDEO_STATE"
 	if [ -f "$TT_HELPER" ] && [ -f "$TT_APP_UNIT" ]; then
 		PORTS="$PORTS $TT_PORT"
 		mkdir -p "$DATA_DIR/terratak"
@@ -1125,6 +1157,100 @@ TimeoutStartSec=2min
 EOF
 }
 
+# write_video_helper installs the root-owned helper that opens or closes the
+# video ports when the admin console installs or removes MediaMTX.
+write_video_helper() {
+	mkdir -p "$(dirname "$VIDEO_HELPER")" "$VIDEO_STATE"
+	chmod 0755 "$VIDEO_STATE"
+	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR/video"
+	cat >"$VIDEO_HELPER.tmp" <<'VIDEOEOF'
+#!/bin/sh
+# EdgeTAK video helper, installed by the EdgeTAK installer.
+# edgetak-video.service runs it as root when the admin console installs or
+# removes MediaMTX, which EdgeTAK downloads and runs itself, as its own user.
+# The only input it takes from EdgeTAK is one word: "open" opens MediaMTX's
+# ports (RTSP 8554, RTMP 1935, SRT 8890/udp, RTSPS 8322, RTMPS 1936) in ufw
+# or firewalld, "close" closes them.
+# edgetak-helper: open
+# edgetak-helper: close
+set -eu
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+REQUEST=__DATA_DIR__/video/request
+STATE=/var/lib/edgetak-video
+FIREWALL=__FIREWALL__
+PORTS="8554/tcp 1935/tcp 8890/udp 8322/tcp 1936/tcp"
+
+status() { # state message
+	printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$STATE/status.tmp"
+	mv -f "$STATE/status.tmp" "$STATE/status"
+	echo "$1: $2"
+}
+fail() { status error "$*"; exit 1; }
+
+mkdir -p "$STATE"
+[ -f "$REQUEST" ] && [ ! -L "$REQUEST" ] || exit 0
+req=$(head -c 16 "$REQUEST" | tr -d '\r\n ')
+case "$req" in open|close) ;; *) fail "unknown request" ;; esac
+if [ "$FIREWALL" -ne 1 ]; then
+	status done "left the firewall alone (installed with --no-firewall)"
+	exit 0
+fi
+ufw=; fwd=
+command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' && ufw=1
+[ -z "$ufw" ] && command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1 && fwd=1
+if [ "$req" = close ]; then
+	for p in $PORTS; do
+		if [ -n "$ufw" ]; then ufw delete allow "$p" >/dev/null 2>&1 || true; fi
+		if [ -n "$fwd" ]; then firewall-cmd -q --permanent --remove-port="$p" || true; fi
+	done
+	if [ -n "$fwd" ]; then firewall-cmd -q --reload || true; fi
+	rm -f "$STATE/ports"
+	if [ -n "$ufw$fwd" ]; then status done "closed $PORTS"; else status done "no active firewall (ufw or firewalld) to close"; fi
+	exit 0
+fi
+if [ -n "$ufw" ]; then
+	for p in $PORTS; do ufw allow "$p" comment "EdgeTAK video" >/dev/null || fail "ufw couldn't open $p"; done
+	msg="opened $PORTS in ufw"
+elif [ -n "$fwd" ]; then
+	for p in $PORTS; do firewall-cmd -q --permanent --add-port="$p" || fail "firewalld couldn't open $p"; done
+	firewall-cmd -q --reload || true
+	msg="opened $PORTS in firewalld"
+else
+	msg="no active firewall (ufw or firewalld) to open"
+fi
+# Remembered so uninstalling EdgeTAK closes them again.
+echo "$PORTS" >"$STATE/ports"
+status done "$msg"
+VIDEOEOF
+	sed "s|__DATA_DIR__|$DATA_DIR|; s|__FIREWALL__|$FIREWALL|" "$VIDEO_HELPER.tmp" >"$VIDEO_HELPER.new" && rm -f "$VIDEO_HELPER.tmp"
+	chmod 0755 "$VIDEO_HELPER.new"
+	mv -f "$VIDEO_HELPER.new" "$VIDEO_HELPER"
+
+	cat >"$VIDEO_PATH_UNIT" <<EOF
+# Installed by the EdgeTAK installer: runs edgetak-video.service when the
+# admin console installs or removes MediaMTX.
+[Unit]
+Description=Watch for video firewall requests from the EdgeTAK admin console
+
+[Path]
+PathChanged=$DATA_DIR/video/request
+Unit=edgetak-video.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	cat >"$VIDEO_SVC_UNIT" <<EOF
+# Installed by the EdgeTAK installer. Runs as root: it opens firewall ports.
+[Unit]
+Description=Open or close the video ports for EdgeTAK (requested from the admin console)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh $VIDEO_HELPER
+TimeoutStartSec=2min
+EOF
+}
+
 # write_terratak_helper installs the root-owned TerraTAK helper and the
 # units that run it when the admin console asks.
 write_terratak_helper() {
@@ -1548,6 +1674,7 @@ do_install() {
 	if command -v ss >/dev/null 2>&1; then
 		for p in $PORTS; do
 			case "$p" in */*) continue ;; esac # only TCP listeners are checked
+			case " $VIDEO_TLS_PORTS " in *" $p "*) continue ;; esac
 			if ss -Hltn "sport = :$p" 2>/dev/null | grep -q .; then
 				ss -Hltnp "sport = :$p" 2>/dev/null | sed 's/^/    /' >&2
 				case " $VIDEO_PORTS " in
@@ -1617,8 +1744,16 @@ do_install() {
 		fi
 	fi
 	if [ "$VIDEO" -eq 0 ] && [ "$VIDEO_SKIPPED" -eq 0 ]; then
-		# --no-video: turn off video an earlier install set up.
+		# --no-video: turn off video an earlier install set up, and close its
+		# ports if it had them.
 		as_service_user "$BIN_PATH" -data "$DATA_DIR" -disable-video >/dev/null 2>&1 || true
+		if [ -f "$MTX_DIR/mediamtx" ] || [ -f "$VIDEO_STATE/ports" ]; then
+			keep_ports=$PORTS
+			PORTS="$VIDEO_PORTS $VIDEO_TLS_PORTS"
+			firewall close
+			PORTS=$keep_ports
+			rm -f "$VIDEO_STATE/ports"
+		fi
 	fi
 
 	write_unit
@@ -1627,6 +1762,7 @@ do_install() {
 	write_xmpp_helper
 	write_mumble_helper
 	write_meshrelay_helper
+	write_video_helper
 	install_ai_libs
 	write_terratak_helper
 	if [ -n "$TERRATAK_FILE" ]; then
@@ -1648,6 +1784,7 @@ do_install() {
 	systemctl enable --now edgetak-xmpp.path >/dev/null 2>&1 || warn "could not enable XMPP chat from the console (edgetak-xmpp.path)"
 	systemctl enable --now edgetak-mumble.path >/dev/null 2>&1 || warn "could not enable Mumble voice from the console (edgetak-mumble.path)"
 	systemctl enable --now edgetak-meshrelay.path >/dev/null 2>&1 || warn "could not enable MeshRelay's firewall ports from the console (edgetak-meshrelay.path)"
+	systemctl enable --now edgetak-video.path >/dev/null 2>&1 || warn "could not enable installing video from the console (edgetak-video.path)"
 	systemctl enable --now edgetak-terratak.path >/dev/null 2>&1 || warn "could not enable TerraTAK from the console (edgetak-terratak.path)"
 	firewall open
 	systemctl restart edgetak.service

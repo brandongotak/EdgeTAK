@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,7 @@ import (
 
 	"github.com/brandongotak/EdgeTAK/internal/config"
 	"github.com/brandongotak/EdgeTAK/internal/cot"
+	"github.com/brandongotak/EdgeTAK/internal/mediamtx"
 	"github.com/brandongotak/EdgeTAK/internal/router"
 	"github.com/brandongotak/EdgeTAK/internal/store"
 )
@@ -138,9 +140,11 @@ func (s *Server) videoStart(ctx context.Context) {
 	if !s.Cfg.Video.Enabled {
 		return
 	}
+	s.decideVideoTLS()
 	if err := s.writeMediaMTXConfig(); err != nil {
 		s.Log.Error("write mediamtx config", "err", err)
 	}
+	go s.keepVideoCert(ctx)
 	go s.pollMediaMTX(ctx)
 	go s.watchRecordingDisk(ctx)
 }
@@ -382,6 +386,7 @@ func (s *Server) videoRoutes(mux *http.ServeMux) {
 	// HLS relay for the console player: /admin/video/hls/<path>/index.m3u8
 	mux.HandleFunc("GET /admin/video/hls/{rest...}", s.admin(s.hlsRelay))
 
+	s.videoInstallRoutes(mux)
 	// Managing the MediaMTX process: status, update, rollback, restart.
 	mux.HandleFunc("GET /admin/api/video/mediamtx", s.admin(func(w http.ResponseWriter, r *http.Request, _ *identity) {
 		writeJSON(w, http.StatusOK, s.mediamtxStatus(r.Context()))
@@ -450,10 +455,19 @@ func (s *Server) managedMediaMTX(w http.ResponseWriter) bool {
 }
 
 func (s *Server) mediamtxStatus(ctx context.Context) any {
-	if s.MediaMTX == nil {
-		return map[string]any{"managed": false}
+	s.videoInst.mu.Lock()
+	removed := s.videoInst.done == "removed"
+	s.videoInst.mu.Unlock()
+	if s.MediaMTX == nil || removed {
+		return s.videoInstallView()
 	}
-	return s.MediaMTX.Status(ctx)
+	return struct {
+		mediamtx.Status
+		Removable   bool `json:"removable"`
+		Firewall    bool `json:"firewall"`
+		SelfRestart bool `json:"self_restart"`
+	}{s.MediaMTX.Status(ctx), s.videoOwnBinary() && s.ConfigPath != "" && os.Getenv("EDGETAK_CONTAINER") == "",
+		s.videoFirewall("close"), s.videoSelfRestart()}
 }
 
 // VideoBytes returns the bytes MediaMTX's current streams have received and
@@ -566,9 +580,27 @@ func (s *Server) videoStatus(id *identity) map[string]any {
 	apiErr, polled := s.video.apiErr, s.video.polled
 	s.video.mu.Unlock()
 	host := s.Cfg.PublicHost
+	rtsps, rtmps, source, note := s.videoTLSInfo()
+	// The encrypted addresses use a name the certificate covers.
+	tlsHost := host
+	if c, _ := s.videoCert(); c != nil && source == "public" {
+		leaf := c.Leaf
+		if leaf == nil && len(c.Certificate) > 0 {
+			leaf, _ = x509.ParseCertificate(c.Certificate[0])
+		}
+		if leaf != nil && leaf.VerifyHostname(host) != nil {
+			for _, d := range leaf.DNSNames {
+				if !strings.HasPrefix(d, "*") {
+					tlsHost = d
+					break
+				}
+			}
+		}
+	}
 	return map[string]any{
 		"enabled": s.Cfg.Video.Enabled, "mediamtx_error": apiErr, "polled": polled,
 		"host": host, "rtsp_port": vc.RTSPPort, "rtmp_port": vc.RTMPPort, "srt_port": vc.SRTPort,
+		"rtsps_port": rtsps, "rtmps_port": rtmps, "tls_cert": source, "tls_note": note, "tls_host": tlsHost,
 		"feeds": s.visibleFeeds(id), "settings": s.Store.VideoSettings(),
 	}
 }
@@ -623,6 +655,15 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, id *identity) 
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// One saved feed per stream name: it decides who may publish and watch.
+	if f.Path != "" {
+		for _, o := range s.Store.VideoFeeds() {
+			if o.Path == f.Path && o.UID != f.UID {
+				jsonError(w, http.StatusConflict, fmt.Sprintf("the feed %q already uses the stream name %s", o.Alias, f.Path))
+				return
+			}
+		}
+	}
 	for _, g := range f.Groups {
 		if _, ok := s.Store.Group(g); !ok {
 			if _, err := s.Store.CreateGroup(g, ""); err != nil && !errors.Is(err, store.ErrExists) {
@@ -675,9 +716,11 @@ func (s *Server) MediaMTXAuthHandler() http.Handler {
 		}
 		if ok, why := s.authorizeMedia(req); !ok {
 			s.Log.Debug("video access denied", "user", req.User, "action", req.Action, "path", req.Path, "protocol", req.Protocol, "ip", req.IP, "why", why)
+			s.noteVideoRefusal(req, why)
 			http.Error(w, why, http.StatusUnauthorized)
 			return
 		}
+		s.noteVideoAllowed(req)
 		w.WriteHeader(http.StatusOK)
 	})
 }
@@ -743,7 +786,7 @@ func (s *Server) authorizeMedia(req mediamtxAuth) (bool, string) {
 func (s *Server) anonPublish(req mediamtxAuth) (bool, string) {
 	vs := s.Store.VideoSettings()
 	if vs.AnonPublish != "feeds" && vs.AnonPublish != "any" {
-		return false, "credentials required"
+		return false, "no login sent, and publishing without a login is off (Video → Publishing without a login)"
 	}
 	if !videoPathRE.MatchString(req.Path) {
 		return false, "invalid stream name"
@@ -753,14 +796,14 @@ func (s *Server) anonPublish(req mediamtxAuth) (bool, string) {
 	for _, f := range s.Store.VideoFeeds() {
 		if f.Path == req.Path {
 			if !f.OpenPublish {
-				return false, "credentials required" // a saved feed that needs a login
+				return false, fmt.Sprintf("no login sent, and the saved feed %q needs one: tick Allow publishing without a login on it", f.Alias)
 			}
 			groups, found = feedGroups(f.Groups, s.Cfg.AnonymousGroup), true
 		}
 	}
 	if !found {
 		if vs.AnonPublish != "any" {
-			return false, "credentials required"
+			return false, fmt.Sprintf("no login sent, and no saved feed has the stream name %q (stream names must match exactly)", req.Path)
 		}
 		groups = feedGroups(vs.AnonGroups, s.Cfg.AnonymousGroup)
 	}
@@ -1054,7 +1097,7 @@ rtmp: true
 rtmpAddress: %s
 srt: true
 srtAddress: %s
-
+%s
 # HLS feeds the admin console through EdgeTAK's relay. Segments suit
 # internet links; always remuxing lets the player start quickly.
 hls: true
@@ -1088,7 +1131,7 @@ pathDefaults:
 %s
 paths:
 %s  all_others:
-`, authPort, vc.APIAddr, bind(vc.RTSPPort), bind(vc.RTMPPort), bind(vc.SRTPort), vc.HLSAddr, s.hlsCDNSecret(), vc.PlaybackAddr, recDefaults, recPaths)
+`, authPort, vc.APIAddr, bind(vc.RTSPPort), bind(vc.RTMPPort), bind(vc.SRTPort), s.mediamtxTLSConfig(bind), vc.HLSAddr, s.hlsCDNSecret(), vc.PlaybackAddr, recDefaults, recPaths)
 	path := s.mediamtxConfigPath()
 	if old, err := os.ReadFile(path); err == nil && string(old) == cfg {
 		return nil

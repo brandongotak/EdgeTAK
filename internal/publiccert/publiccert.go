@@ -192,6 +192,37 @@ func (p *Provider) Warm(ctx context.Context) {
 	}()
 }
 
+// Current returns the public certificate if one is ready (cached from Let's
+// Encrypt, or loaded from files), for programs that need it as files. It
+// never asks Let's Encrypt for one.
+func (p *Provider) Current() *tls.Certificate {
+	if p == nil {
+		return nil
+	}
+	if p.acme != nil {
+		data, err := p.acme.Cache.Get(context.Background(), p.cfg.Domains[0])
+		if err != nil {
+			return nil
+		}
+		cert, err := tls.X509KeyPair(data, data)
+		if err != nil {
+			return nil
+		}
+		if cert.Leaf == nil {
+			cert.Leaf, _ = x509.ParseCertificate(cert.Certificate[0])
+		}
+		if cert.Leaf == nil || time.Now().After(cert.Leaf.NotAfter) {
+			return nil
+		}
+		return &cert
+	}
+	cert, err := p.get(&tls.ClientHelloInfo{})
+	if err != nil {
+		return nil
+	}
+	return cert
+}
+
 // Info describes the current certificate for the admin console.
 func (p *Provider) Info() map[string]any {
 	if p == nil {

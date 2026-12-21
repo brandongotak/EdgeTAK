@@ -1563,10 +1563,36 @@
     </section>
 
     <section id="tab-video" class="tab" hidden>
-      <div class="card" id="video-server"></div>
+      <div class="card" id="video-server">
+        <div id="video-server-body"></div>
+        <div class="mtx-section" id="mediamtx-section" hidden>
+          <div class="card-head"><h3>MediaMTX</h3><span id="mediamtx-state"></span></div>
+          <dl class="kv" id="mediamtx-info"></dl>
+          <p id="mediamtx-update-status" class="muted"></p>
+          <div class="inline-form" id="mediamtx-actions">
+            <button type="button" class="small" id="mediamtx-check">Check for updates</button>
+            <button type="button" class="small primary" id="mediamtx-update" hidden></button>
+            <button type="button" class="small" id="mediamtx-rollback" hidden></button>
+            <button type="button" class="small" id="mediamtx-restart">Restart</button>
+            <span class="spacer"></span>
+            <button type="button" class="small danger" id="mediamtx-remove" hidden>Remove MediaMTX</button>
+          </div>
+          <details id="mediamtx-notes" hidden><summary>Release notes</summary><pre class="notes"></pre></details>
+          <details><summary>MediaMTX log</summary><pre class="notes" id="mediamtx-log"></pre></details>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Feeds</h2><button class="primary small" id="video-add">+ Add feed</button></div>
+        <p class="muted">Devices find these in ATAK's and WinTAK's Video Player (<em>import from server</em>), limited to their groups. Feeds with a position also appear as camera markers on devices and on the map.</p>
+        <div class="table-wrap"><table id="video-table">
+          <thead><tr><th>Name</th><th>Status</th><th>Groups</th><th>Position</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
       <div class="card" id="anon-card" hidden>
         <h2>Publishing without a login</h2>
         <p class="muted">For TAK ICU and cameras that cannot send a username and password. They publish to <code id="anon-url">rtsp://host:8554/NAME</code>. Watching still needs an EdgeTAK login or a device's personal link.</p>
+        <p id="anon-summary"></p>
         <form id="anon-form" class="stack wide">
           <label class="check"><input type="radio" name="anon" value="off"> Off: a login is always required</label>
           <label class="check"><input type="radio" name="anon" value="feeds"> Only to feeds marked <em>Allow publishing without a login</em> (recommended)</label>
@@ -1595,27 +1621,6 @@
       <div class="card" id="recordings-card" hidden>
         <div class="card-head"><h2>Recordings</h2><span class="muted" id="recordings-total"></span></div>
         <div id="recordings"></div>
-      </div>
-      <div class="card" id="mediamtx-card" hidden>
-        <div class="card-head"><h2>MediaMTX</h2><span id="mediamtx-state"></span></div>
-        <dl class="kv" id="mediamtx-info"></dl>
-        <p id="mediamtx-update-status" class="muted"></p>
-        <div class="inline-form" id="mediamtx-actions">
-          <button type="button" class="small" id="mediamtx-check">Check for updates</button>
-          <button type="button" class="small primary" id="mediamtx-update" hidden></button>
-          <button type="button" class="small" id="mediamtx-rollback" hidden></button>
-          <button type="button" class="small" id="mediamtx-restart">Restart</button>
-        </div>
-        <details id="mediamtx-notes" hidden><summary>Release notes</summary><pre class="notes"></pre></details>
-        <details><summary>MediaMTX log</summary><pre class="notes" id="mediamtx-log"></pre></details>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Feeds</h2><button class="primary small" id="video-add">+ Add feed</button></div>
-        <p class="muted">Devices find these in ATAK's and WinTAK's Video Player (<em>import from server</em>), limited to their groups. Feeds with a position also appear as camera markers on devices and on the map.</p>
-        <div class="table-wrap"><table id="video-table">
-          <thead><tr><th>Name</th><th>Status</th><th>Groups</th><th>Position</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
       </div>
       <dialog id="feed-dialog" class="card dialog">
         <form method="dialog" id="feed-form" class="stack wide">
