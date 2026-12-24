@@ -172,6 +172,9 @@ tr.app-group.open .caret { transform: rotate(90deg); }
 .replay-bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid var(--line); background: var(--panel); }
 .replay-bar input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); padding: 0; border: none; background: none; }
 .replay-bar select { padding: 4px 6px; font-size: 13px; }
+.replay-feed { list-style: none; margin: 0; padding: 4px 8px 8px; background: var(--panel); font-size: 13px; max-height: 8.5em; overflow: hidden; }
+.replay-feed li { padding: 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-feed .replay-alert strong { color: var(--danger, #eb5757); }
 .replay-time { font-size: 12px; white-space: nowrap; color: var(--muted); }
 #replay-play { min-width: 36px; }
 .pin-icon { background: none; border: none; }

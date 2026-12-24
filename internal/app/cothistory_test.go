@@ -142,6 +142,57 @@ func TestCoTHistory(t *testing.T) {
 		t.Errorf("package files = %v", files)
 	}
 
+	// Replay: oldest first, with each map item's XML and stale time, and the
+	// devices' position reports.
+	type replayed struct {
+		Since, Until  int64
+		Prior, Events []struct {
+			T                       int64
+			UID, Type, XML, Deletes string
+			SA                      bool
+			Stale                   int64
+		}
+		Truncated bool
+	}
+	replay := func(q string) replayed {
+		t.Helper()
+		st, b := get("/admin/api/cot-history/replay?" + q)
+		var r replayed
+		if st != 200 || json.Unmarshal(b, &r) != nil {
+			t.Fatalf("replay %q = %d %s", q, st, b)
+		}
+		return r
+	}
+	rp := replay("")
+	if len(rp.Prior) != 0 || len(rp.Events) != 4 || !rp.Events[0].SA || rp.Events[0].XML != "" || rp.Events[1].UID != "marker-1" ||
+		!strings.Contains(rp.Events[2].XML, "Now at the bridge") || rp.Events[2].Stale <= rp.Events[2].T || rp.Events[3].Type != "b-t-f" || rp.Events[3].XML != "" {
+		t.Fatalf("replay = %+v", rp)
+	}
+	time.Sleep(10 * time.Millisecond)
+	mid := time.Now()
+	time.Sleep(10 * time.Millisecond)
+	del := cot.NewEvent("t-x-d-d", "delete-1", "h-g-i-g-o", time.Minute)
+	del.Detail.XML = `<link uid="marker-1" relation="none" type="a-h-G-U-C-V"/><__forcedelete/>`
+	alpha.send(del)
+	waitFor(t, "delete recorded", func() bool { return search("").Total == 4 })
+	// From the middle: the marker and the device are already on the map, and
+	// the delete removes the marker.
+	rp = replay("since=" + url.QueryEscape(mid.UTC().Format(time.RFC3339Nano)))
+	if rp.Since != mid.UnixMilli() || len(rp.Prior) != 2 || !rp.Prior[0].SA || rp.Prior[1].UID != "marker-1" || !strings.Contains(rp.Prior[1].XML, "Now at the bridge") ||
+		len(rp.Events) != 1 || rp.Events[0].Deletes != "marker-1" {
+		t.Errorf("replay from the middle = %+v", rp)
+	}
+	// Filters apply to the items; a delete stays with the item it removes.
+	if rp := replay("types=a-h"); len(rp.Events) != 3 || rp.Events[2].Deletes != "marker-1" {
+		t.Errorf("replay of hostiles = %+v", rp)
+	}
+	if rp := replay("types=b-t-f"); len(rp.Events) != 1 || rp.Events[0].Type != "b-t-f" {
+		t.Errorf("replay of chat = %+v", rp)
+	}
+	if st, _ := get("/admin/api/cot-history/replay?since=" + url.QueryEscape(time.Now().Add(-40*24*time.Hour).UTC().Format(time.RFC3339))); st != 400 {
+		t.Errorf("40-day replay = %d", st)
+	}
+
 	// Users can't search.
 	if st, _, _ := newAPI(t, a, cert).do("GET", "/admin/api/cot-history", nil); st == http.StatusOK {
 		t.Error("a user searched CoT history")
@@ -150,7 +201,7 @@ func TestCoTHistory(t *testing.T) {
 	call("PUT", "/admin/api/cot-history/settings", map[string]any{"enabled": false, "keep_days": 14})
 	alpha.send(chat("ALPHA", "All Chat Rooms"))
 	time.Sleep(200 * time.Millisecond)
-	if n := search("").Total; n != 3 {
+	if n := search("").Total; n != 4 {
 		t.Errorf("recorded while off: %d", n)
 	}
 	if st, _ := call("DELETE", "/admin/api/cot-history", nil); st != 204 {

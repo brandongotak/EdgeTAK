@@ -2034,6 +2034,7 @@
           <span class="muted" id="cot-count"></span>
           <span class="spacer"></span>
           <button type="button" class="small" id="cot-map">Show results on map</button>
+          <button type="button" class="small" id="cot-replay" title="Play these events back on the map: devices moving, markers and drawings coming and going, chat and alerts">▶ Replay on map</button>
           <a class="button small" id="cot-export-csv" href="#" download>CSV</a>
           <a class="button small" id="cot-export-kml" href="#" download>KML</a>
           <a class="button small" id="cot-export-json" href="#" download>JSON</a>
@@ -2148,11 +2149,12 @@
       <input type="range" id="replay-slider" min="0" max="1" step="1000" aria-label="Replay time">
       <select id="replay-speed" aria-label="Replay speed">
         <option value="1">1×</option><option value="10">10×</option><option value="60" selected>60×</option>
-        <option value="300">300×</option><option value="1200">1200×</option>
+        <option value="300">300×</option><option value="1200">1200×</option><option value="3600">3600×</option>
       </select>
       <span id="replay-time" class="mono replay-time"></span>
       <button type="button" class="small ghost" id="replay-close" title="Close replay and return to live">✕</button>
     </div>
+    <ul id="replay-feed" class="replay-feed" hidden aria-live="off"></ul>
   </aside>
   </div>
 

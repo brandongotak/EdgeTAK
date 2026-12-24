@@ -3247,5 +3247,12 @@
  "no certificate: {0}": "pas de certificat : {0}",
  "In TAK ICU, turn on Use SSL and set the port to {0}.": "Dans TAK ICU, activez Use SSL et réglez le port sur {0}.",
  "Encrypted streams (RTSPS, RTMPS) use the server's public certificate, which phones and cameras trust.": "Les flux chiffrés (RTSPS, RTMPS) utilisent le certificat public du serveur, auquel les téléphones et les caméras font confiance.",
- "Encrypted streams (RTSPS, RTMPS) use EdgeTAK's own certificate: apps that check it must trust EdgeTAK's CA. A Let's Encrypt certificate (Settings) is trusted everywhere.": "Les flux chiffrés (RTSPS, RTMPS) utilisent le certificat d'EdgeTAK : les applications qui le vérifient doivent faire confiance à l'AC d'EdgeTAK. Un certificat Let's Encrypt (Paramètres) est reconnu partout."
+ "Encrypted streams (RTSPS, RTMPS) use EdgeTAK's own certificate: apps that check it must trust EdgeTAK's CA. A Let's Encrypt certificate (Settings) is trusted everywhere.": "Les flux chiffrés (RTSPS, RTMPS) utilisent le certificat d'EdgeTAK : les applications qui le vérifient doivent faire confiance à l'AC d'EdgeTAK. Un certificat Let's Encrypt (Paramètres) est reconnu partout.",
+ "▶ Replay on map": "▶ Rejouer sur la carte",
+ "Play these events back on the map: devices moving, markers and drawings coming and going, chat and alerts": "Rejouer ces événements sur la carte : appareils en mouvement, marqueurs et dessins qui apparaissent et disparaissent, chat et alertes",
+ "Nothing was recorded in this time range": "Rien n'a été enregistré sur cette plage de temps",
+ "Only the first {0} events are replayed. Choose a shorter time range to see the rest.": "Seuls les {0} premiers événements sont rejoués. Choisissez une plage plus courte pour voir le reste.",
+ "No chat or alerts yet": "Pas encore de chat ni d'alertes",
+ "replay at most 31 days at a time": "Rejouez au plus 31 jours à la fois",
+ "the start must be before the end": "Le début doit précéder la fin"
 }

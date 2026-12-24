@@ -200,6 +200,8 @@ func (s *Server) cotLogRoutes(mux *http.ServeMux) {
 	// The same filters, oldest first: ?format=csv|kml|json|zip (an ATAK data
 	// package with the last version of each item).
 	mux.HandleFunc("GET /admin/api/cot-history/export", s.admin(s.exportCoT))
+	// The events over a time range, oldest first, to play back on the map.
+	mux.HandleFunc("GET /admin/api/cot-history/replay", s.admin(s.cotReplay))
 	mux.HandleFunc("DELETE /admin/api/cot-history", s.admin(func(w http.ResponseWriter, r *http.Request, id *identity) {
 		if s.CoTLog != nil {
 			if err := s.CoTLog.Clear(); err != nil {

@@ -68,6 +68,9 @@ type Query struct {
 	Limit        int         // newest first; 0 = all
 }
 
+// Match reports whether e is one of the events q selects.
+func (q *Query) Match(e *Entry) bool { return q.match(e) }
+
 func (q *Query) match(e *Entry) bool {
 	if (!q.Since.IsZero() && e.T < q.Since.UnixMilli()) || (!q.Until.IsZero() && e.T > q.Until.UnixMilli()) {
 		return false
@@ -272,6 +275,40 @@ func (l *Log) Find(q Query, withXML bool) (out []Entry, total int, err error) {
 		}
 	}
 	return out, total, nil
+}
+
+// Each calls fn with the matching events, oldest first, until fn returns
+// false. Lines are written in time order, so no sorting is needed.
+func (l *Log) Each(q Query, fn func(Entry) bool) error {
+	days, err := l.days()
+	if err != nil {
+		return err
+	}
+	saMarker := []byte(`"a":true`)
+	stop := false
+	for _, d := range days {
+		day, err := time.Parse(dayLayout, d)
+		if err != nil || (!q.Until.IsZero() && day.After(q.Until)) || (!q.Since.IsZero() && !day.Add(24*time.Hour).After(q.Since)) {
+			continue
+		}
+		err = l.scan(d, func(line []byte) {
+			if stop || !q.Positions && bytes.Contains(line, saMarker) {
+				return
+			}
+			var e Entry
+			if json.Unmarshal(line, &e) != nil || !q.match(&e) {
+				return
+			}
+			stop = !fn(e)
+		})
+		if err != nil {
+			l.log.Warn("event log file skipped", "day", d, "err", err)
+		}
+		if stop {
+			break
+		}
+	}
+	return nil
 }
 
 // Event returns the event recorded at t (Unix ms) for uid, with its XML.

@@ -1841,64 +1841,187 @@ $('#trails-window').addEventListener('change', (e) => {
 
 // ---- replay ----
 //
-// Scrubs through recorded history: each device moves along its trail
-// (interpolated between points) and draws its path up to the replay time.
+// One player for two kinds of replay: position trails (History → Replay
+// this period), where each device moves along its trail, and CoT history
+// (Messages → CoT history → Replay on map), which also brings back markers,
+// shapes and routes as they were made, changed and deleted, with chat and
+// alerts in a feed under the map.
 
 const REPLAY_TICK = 100; // ms between frames while playing
 const REPLAY_GAP = 5 * 60 * 1000; // don't interpolate across gaps longer than this
 const REPLAY_STALE = 2 * 60 * 1000; // fade devices whose last report is older
+const REPLAY_FEED = 5; // feed lines shown
 
-let replay = null;
+let replay = null; // { layer, start, end, time, timer, draw(t), feed }
 
 $('#replay-open').addEventListener('click', guard(async () => {
   $('#history-dialog').close();
   await openReplay();
 }));
 
-async function openReplay() {
+function replayMap() {
   initMap();
   if (!map) throw new Error('The map library could not be loaded');
+  if (map3d) show3d(false);
   closeReplay();
-  const tracks = (await api('GET', `api/history?minutes=${trailWindow()}`)).filter((t) => t.points.length);
-  if (!tracks.length) throw new Error('No recorded history in this time window. Turn on recording in History first.');
+}
+
+// startReplay shows the player for r ({ layer, start, end, draw, bounds,
+// feed }) and starts playing.
+function startReplay(r) {
   setMapVisible(true, false);
   map.invalidateSize();
   fittedOnce = true;
-
-  const layer = L.layerGroup().addTo(map);
-  const items = tracks.map((t) => {
-    const color = TEAM_COLORS[t.team] || '#4cc38a';
-    const casing = L.polyline([], { color: '#000', weight: 6, opacity: 0.45, interactive: false }).addTo(layer);
-    const line = L.polyline([], { color, weight: 3, opacity: 0.95, interactive: false }).addTo(layer);
-    const marker = L.circleMarker([t.points[0].lat, t.points[0].lon], { radius: 8, weight: 2, color: '#000', fillColor: color, fillOpacity: 0.9 })
-      .bindTooltip(esc(t.callsign || t.uid), { permanent: true, direction: 'right', offset: [8, 0] });
-    return { t, casing, line, marker, layer };
-  });
-  const start = Math.min(...tracks.map((t) => t.points[0].t));
-  const end = Math.max(...tracks.map((t) => t.points.at(-1).t));
-  replay = { items, layer, start, end, time: start, timer: null };
-
+  replay = { feed: [], ...r, time: r.start, timer: null };
   const slider = $('#replay-slider');
-  slider.min = start;
-  slider.max = end;
-  slider.value = start;
+  slider.min = r.start;
+  slider.max = r.end;
+  slider.value = r.start;
   $('#map').classList.add('replaying');
   $('#replay-bar').hidden = false;
+  $('#replay-feed').hidden = !replay.feed.length;
   map.invalidateSize();
-  map.fitBounds(L.latLngBounds(tracks.flatMap((t) => t.points.map((p) => [p.lat, p.lon]))).pad(0.15), { maxZoom: 17 });
-  setReplayTime(start);
+  if (r.bounds.length) map.fitBounds(L.latLngBounds(r.bounds).pad(0.15), { maxZoom: 17 });
+  setReplayTime(r.start);
   playReplay();
+}
+
+// replayTrack is a device moving along its points: a marker with its
+// callsign and the path it has taken so far.
+function replayTrack(layer, points, label, color) {
+  const casing = L.polyline([], { color: '#000', weight: 6, opacity: 0.45, interactive: false }).addTo(layer);
+  const line = L.polyline([], { color, weight: 3, opacity: 0.95, interactive: false }).addTo(layer);
+  const marker = L.circleMarker([points[0].lat, points[0].lon], { radius: 8, weight: 2, color: '#000', fillColor: color, fillOpacity: 0.9 })
+    .bindTooltip(esc(label), { permanent: true, direction: 'right', offset: [8, 0] });
+  return (t) => {
+    const pos = replayPosition(points, t);
+    if (!pos) {
+      marker.remove();
+      line.setLatLngs([]);
+      casing.setLatLngs([]);
+      return;
+    }
+    const path = points.slice(0, pos.i + 1).map((p) => [p.lat, p.lon]);
+    path.push(pos.ll);
+    line.setLatLngs(path);
+    casing.setLatLngs(path);
+    marker.setLatLng(pos.ll).setStyle({ fillOpacity: pos.stale ? 0.35 : 0.9, opacity: pos.stale ? 0.4 : 1 });
+    if (!layer.hasLayer(marker)) marker.addTo(layer);
+  };
+}
+
+async function openReplay() {
+  replayMap();
+  const tracks = (await api('GET', `api/history?minutes=${trailWindow()}`)).filter((t) => t.points.length);
+  if (!tracks.length) throw new Error('No recorded history in this time window. Turn on recording in History first.');
+  const layer = L.layerGroup().addTo(map);
+  const draws = tracks.map((t) => replayTrack(layer, t.points, t.callsign || t.uid, TEAM_COLORS[t.team] || '#4cc38a'));
+  startReplay({
+    layer,
+    start: Math.min(...tracks.map((t) => t.points[0].t)),
+    end: Math.max(...tracks.map((t) => t.points.at(-1).t)),
+    bounds: tracks.flatMap((t) => t.points.map((p) => [p.lat, p.lon])),
+    draw: (t) => draws.forEach((d) => d(t)),
+  });
+}
+
+// lastAt is the index of the last item in list (sorted by .t) at or before
+// t, or -1.
+function lastAt(list, t) {
+  let lo = 0, hi = list.length - 1, i = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].t <= t) { i = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return i;
+}
+
+// replayItemLayer draws one recorded map item the way the data package view
+// does, or as a dot when its XML wasn't kept.
+function replayItemLayer(e) {
+  const g = L.featureGroup();
+  if (e.xml) {
+    const doc = new DOMParser().parseFromString(e.xml, 'application/xml');
+    if (!doc.querySelector('parsererror') && drawCoT(g, doc.documentElement)) return g;
+  }
+  if (e.lat != null) cotMarker(e).addTo(g);
+  return g;
+}
+
+async function openCoTReplay() {
+  const p = cotParams();
+  p.delete('positions');
+  replayMap();
+  const data = await api('GET', 'api/cot-history/replay?' + p);
+  cotLayer?.remove();
+  if (!data.prior.length && !data.events.length) throw new Error('Nothing was recorded in this time range');
+  if (data.truncated) toast(`Only the first ${data.events.length} events are replayed. Choose a shorter time range to see the rest.`, true);
+  await loadMilsymbol().catch(() => {});
+
+  const layer = L.layerGroup().addTo(map);
+  const tracks = new Map(); // device UID -> { points, label, type }
+  const items = new Map(); // map item UID -> { versions: [{ t, e, deleted }], shown }
+  const feed = [];
+  const bounds = [];
+  const add = (e, t) => {
+    if (e.lat != null) bounds.push([e.lat, e.lon]);
+    if (e.sa) {
+      if (!tracks.has(e.uid)) tracks.set(e.uid, { points: [], label: e.callsign || e.uid, type: e.type });
+      const tr = tracks.get(e.uid);
+      if (e.lat != null) tr.points.push({ t, lat: e.lat, lon: e.lon });
+      if (e.callsign) tr.label = e.callsign;
+      return;
+    }
+    if (e.deletes) {
+      items.get(e.deletes)?.versions.push({ t, deleted: true });
+      return;
+    }
+    if (e.type.startsWith('b-t-f')) {
+      feed.push({ t, chat: true, who: e.from || e.callsign || '', text: e.remarks || '' });
+      return;
+    }
+    if (e.type.startsWith('b-a')) feed.push({ t, chat: false, who: e.callsign || e.from || e.uid, text: cotKind(e.type) || e.type });
+    if (!e.xml && e.lat == null) return;
+    if (!items.has(e.uid)) items.set(e.uid, { versions: [], shown: null });
+    items.get(e.uid).versions.push({ t, e });
+  };
+  for (const e of data.prior) add(e, data.since);
+  for (const e of data.events) add(e, e.t);
+
+  const draws = [...tracks.values()].filter((tr) => tr.points.length)
+    .map((tr) => replayTrack(layer, tr.points, tr.label, cotColour(tr.type)));
+  const drawItems = (t) => {
+    for (const it of items.values()) {
+      const v = it.versions[lastAt(it.versions, t)];
+      const want = v && !v.deleted && !(v.e.stale && v.e.stale < t) ? v : null;
+      if (want === it.shown) continue;
+      if (it.shown) it.shown.layer.remove();
+      if (want) {
+        want.layer ||= replayItemLayer(want.e);
+        want.layer.addTo(layer);
+      }
+      it.shown = want;
+    }
+  };
+  const events = data.events;
+  startReplay({
+    layer,
+    start: data.prior.length ? data.since : events[0].t,
+    end: Math.max(events.at(-1)?.t || data.since, data.prior.length ? data.since + 1000 : 0),
+    bounds,
+    feed,
+    draw: (t) => {
+      draws.forEach((d) => d(t));
+      drawItems(t);
+    },
+  });
 }
 
 // replayPosition finds where a track is at time t: the index of the last
 // point at or before t and the (interpolated) position, or null before the
 // track starts.
 function replayPosition(points, t) {
-  let lo = 0, hi = points.length - 1, i = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (points[mid].t <= t) { i = mid; lo = mid + 1; } else hi = mid - 1;
-  }
+  const i = lastAt(points, t);
   if (i < 0) return null;
   const p = points[i], n = points[i + 1];
   if (!n || n.t - p.t > REPLAY_GAP) return { i, ll: [p.lat, p.lon], stale: t - p.t > REPLAY_STALE };
@@ -1906,25 +2029,25 @@ function replayPosition(points, t) {
   return { i, ll: [p.lat + (n.lat - p.lat) * f, p.lon + (n.lon - p.lon) * f], stale: false };
 }
 
+function replayClock(t) {
+  return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
 function setReplayTime(t) {
   if (!replay) return;
   replay.time = Math.min(Math.max(t, replay.start), replay.end);
   $('#replay-slider').value = replay.time;
-  $('#replay-time').textContent = new Date(replay.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  for (const it of replay.items) {
-    const pos = replayPosition(it.t.points, replay.time);
-    if (!pos) {
-      it.marker.remove();
-      it.line.setLatLngs([]);
-      it.casing.setLatLngs([]);
-      continue;
+  $('#replay-time').textContent = replayClock(replay.time);
+  replay.draw(replay.time);
+  if (replay.feed.length) {
+    const n = lastAt(replay.feed, replay.time);
+    const lines = replay.feed.slice(Math.max(0, n - REPLAY_FEED + 1), n + 1);
+    const key = `${n}`;
+    if ($('#replay-feed').dataset.at !== key) {
+      $('#replay-feed').dataset.at = key;
+      $('#replay-feed').innerHTML = lines.map((l) => `<li class="${l.chat ? '' : 'replay-alert'}"><span class="mono muted">${esc(new Date(l.t).toLocaleTimeString())}</span> <span data-no-i18n><strong>${esc(l.who)}</strong>${l.chat ? ':' : ' ·'} ${esc(l.text)}</span></li>`).join('')
+        || '<li class="muted">No chat or alerts yet</li>';
     }
-    const path = it.t.points.slice(0, pos.i + 1).map((p) => [p.lat, p.lon]);
-    path.push(pos.ll);
-    it.line.setLatLngs(path);
-    it.casing.setLatLngs(path);
-    it.marker.setLatLng(pos.ll).setStyle({ fillOpacity: pos.stale ? 0.35 : 0.9, opacity: pos.stale ? 0.4 : 1 });
-    if (!it.layer.hasLayer(it.marker)) it.marker.addTo(it.layer);
   }
 }
 
@@ -1954,6 +2077,9 @@ function closeReplay() {
   replay = null;
   $('#map').classList.remove('replaying');
   $('#replay-bar').hidden = true;
+  $('#replay-feed').hidden = true;
+  $('#replay-feed').innerHTML = '';
+  delete $('#replay-feed').dataset.at;
   map?.invalidateSize();
 }
 
@@ -3465,6 +3591,7 @@ $('#cot-map').addEventListener('click', () => {
   if (!n) return toast('None of these events has a position', true);
   cotOnMap(cotEvents, true);
 });
+$('#cot-replay').addEventListener('click', guard(openCoTReplay));
 $('#cot-more').addEventListener('click', guard(async () => {
   cotLimit = Math.min(cotLimit * 2, 5000);
   await searchCoT();

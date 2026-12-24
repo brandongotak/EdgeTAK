@@ -10,6 +10,24 @@ new features bump the minor number, fixes the patch number, and while below
 with an **Upgrading** section. Releases up to v0.2.24 bumped only the patch
 number.
 
+## v1.24.0-rc.5 (2026-12-23)
+
+A pre-release. Also in this pre-release: everything in rc.4, rc.3, rc.2
+and rc.1 below.
+
+**Replay CoT history on the map.** Messages → CoT history has a new
+**▶ Replay on map** button that plays the search results back over their
+time range: devices move along their position reports, markers, shapes and
+routes appear, change and disappear as they were made, edited and deleted,
+and chat and alerts scroll past in a feed under the map. Items already on
+the map when the range starts (made up to 7 days before) are shown from the
+first frame. The search's filters apply, so you can replay one callsign, one
+area or only hostiles; a delete still shows when the item it removes is in
+the replay. Up to 31 days or 50,000 events at a time. It shares the player
+(slider, speed, ✕ back to live) with History → Replay this period, which
+replays position history, and both gain a 3600× speed. This needs CoT
+history recording turned on.
+
 ## v1.24.0-rc.4 (2026-12-21)
 
 A pre-release. Also in this pre-release: everything in rc.3, rc.2 and rc.1

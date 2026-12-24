@@ -50,7 +50,7 @@ Guide: [People](#people) · [Data and maps](#data-and-maps) · [Messages](#messa
 **Messages and alerts**
 - Send chat and data packages to devices, now or on a schedule; the server
   as a direct-message contact; a searchable chat log; CoT history search
-  with CSV, KML and ATAK data package export; an XMPP chat server (Prosody)
+  with CSV, KML and ATAK data package export, and replay on the map; an XMPP chat server (Prosody)
   for the TAK Chat plugin; a Mumble voice server with a channel for each
   group; push-to-talk voice for the MeshRelay phone app, linked to TAK
   (MeshRelay Server, run by EdgeTAK).
@@ -919,6 +919,16 @@ Search by type or type prefix, time, text and the map view, see each
 event's XML, plot the results on the map, and export them as CSV, KML, JSON
 or an ATAK data package with the last version of each marker, shape and
 route.
+
+**Replay on map** plays the search results back over their time range (up
+to 31 days at a time, 50,000 events): devices move along their position
+reports, markers, shapes and routes appear, change and disappear as they
+were made, edited and deleted, and chat and alerts scroll past under the
+map. Items already on the map when the range starts (made up to 7 days
+before) are shown from the start. The search's filters apply, so you can
+replay one callsign, one area or only hostiles. This needs CoT history
+recording; *Replay this period* under the map's History button replays
+position history instead.
 
 **XMPP chat** (optional, Linux): an XMPP server for the TAK Chat plugin
 and other XMPP apps, with one-to-one and group chat, photos and files, and
